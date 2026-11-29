@@ -79,6 +79,7 @@ STATEMENTS = [
     'IntangibleAssetsNetExcludingGoodwill', 'Liabilities', 'LiabilitiesCurrent', 'AccountsPayableCurrent',
     'LongTermDebt|LongTermDebtNoncurrent', 'LongTermDebtCurrent|DebtCurrent', 'StockholdersEquity',
     'RetainedEarningsAccumulatedDeficit', 'CommonStockSharesOutstanding',
+    'PreferredStockValue', 'MinorityInterest',   # for enterprise value
     # cash flow
     'NetCashProvidedByUsedInOperatingActivities', 'NetCashProvidedByUsedInInvestingActivities',
     'NetCashProvidedByUsedInFinancingActivities', 'PaymentsToAcquirePropertyPlantAndEquipment',

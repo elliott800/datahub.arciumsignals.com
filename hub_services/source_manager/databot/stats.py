@@ -11,7 +11,15 @@ Outputs, two frames of reference series:
   quarterly  stub (LTM) financials and balance-sheet ratios, one row per filing, stamped when it became public, with
              the earnings surprise: three-year average quarterly growth, the logarithmic expectation, the unexpected
              earnings, their standard deviation over the three years of quarters and the SUE (see sue())
-  daily      price-based stats, one row per trading day: E/P, P/B, EV, beta, CAPM, WACC and the DCF value
+  daily      price-based stats, one row per trading day: E/P, P/B, EV and its multiples, beta, CAPM, WACC and the
+             DCF value
+
+Enterprise value, the standard bridge from equity to the whole firm:
+    EV = market cap + total debt + preferred equity + minority (noncontrolling) interest - cash - short-term investments
+with market cap = price x shares outstanding. Its trading multiples: EV/EBITDA (the usual one), EV/EBIT, EV/revenue
+and EV/FCF, each on the LTM figure and only where it is positive; price/EV = market cap / EV.
+EPS: diluted EPS as reported, the latest quarter (eps_q) and the last four (eps_ltm), else LTM net income over
+shares. Debt service coverage = EBITDA / (interest + debt due within a year).
 
 Stubs, as the Playbook's valuation workflow defines them: the last fiscal year plus this year's quarters to date
 minus the same quarters a year earlier, i.e. the latest four quarters with the fourth quarter derived as the
@@ -41,11 +49,12 @@ DAY = pd.Timedelta(days=1)
 FLOWS = {'revenue': 'Revenues', 'ebit': 'OperatingIncomeLoss', 'net_income': 'NetIncomeLoss',
          'da': 'DepreciationDepletionAndAmortization', 'interest': 'InterestExpense', 'tax': 'IncomeTaxExpenseBenefit',
          'ocf': 'NetCashProvidedByUsedInOperatingActivities', 'capex': 'PaymentsToAcquirePropertyPlantAndEquipment',
-         'dividends': 'PaymentsOfDividends'}
+         'dividends': 'PaymentsOfDividends', 'eps': 'EarningsPerShareDiluted'}
 BALANCES = {'assets': 'Assets', 'current_assets': 'AssetsCurrent', 'cash': 'CashAndCashEquivalentsAtCarryingValue',
             'short_investments': 'ShortTermInvestments', 'receivables': 'AccountsReceivableNetCurrent',
             'liabilities': 'Liabilities', 'current_liabilities': 'LiabilitiesCurrent', 'long_debt': 'LongTermDebt',
-            'current_debt': 'LongTermDebtCurrent', 'equity': 'StockholdersEquity'}
+            'current_debt': 'LongTermDebtCurrent', 'equity': 'StockholdersEquity', 'preferred': 'PreferredStockValue',
+            'minority_interest': 'MinorityInterest'}
 SHARES = ['EntityCommonStockSharesOutstanding', 'CommonStockSharesOutstanding', 'WeightedAverageNumberOfDilutedSharesOutstanding']
 
 QUARTERLY_COLUMNS = ['revenue_ltm', 'ebit_ltm', 'ebitda_ltm', 'net_income_ltm', 'ocf_ltm', 'capex_ltm', 'fcf_ltm',
@@ -54,11 +63,12 @@ QUARTERLY_COLUMNS = ['revenue_ltm', 'ebit_ltm', 'ebitda_ltm', 'net_income_ltm', 
                      'debt_to_ebitda', 'interest_coverage', 'current_ratio', 'quick_ratio', 'liquidation_value_ps',
                      'liquidation_value_strict_ps', 'revenue_growth_yoy', 'earnings_growth_yoy', 'fcf_growth', 'cost_of_debt',
                      'earnings_q', 'earnings_growth_3y_avg_q', 'earnings_expected_q', 'unexpected_earnings',
-                     'unexpected_earnings_std', 'sue']
+                     'unexpected_earnings_std', 'sue', 'eps_q', 'eps_ltm', 'short_investments', 'preferred_equity',
+                     'minority_interest', 'debt_service_coverage']
 SUE_QUARTERS = 12           # three years of quarters behind each SUE
 DAILY_COLUMNS = ['price', 'market_cap', 'shares_outstanding', 'share_float', 'float_pct', 'earnings_yield', 'pe', 'price_to_book', 'enterprise_value', 'ev_to_ebitda',
-                 'dividend_yield', 'beta', 'risk_free', 'capm_return', 'wacc', 'dcf_value_ps', 'dcf_low_ps', 'dcf_high_ps',
-                 'dcf_upside']
+                 'ev_to_ebit', 'ev_to_revenue', 'ev_to_fcf', 'price_to_ev', 'dividend_yield', 'beta', 'risk_free', 'capm_return', 'wacc', 'dcf_value_ps', 'dcf_low_ps', 'dcf_high_ps',
+                 'dcf_upside', 'price_to_dcf']
 
 EMPTY = pd.DataFrame(columns=['avail', 'end', 'value'])
 
@@ -222,6 +232,13 @@ def fundamentals(facts: dict, times: pd.DatetimeIndex) -> pd.DataFrame:
     out['debt_ratio'] = _div(out['total_liabilities'], f['assets'])
     out['debt_to_ebitda'] = _div(out['total_debt'], out['ebitda_ltm'])
     out['interest_coverage'] = _div(f['ebit_ltm'], f['interest_ltm'])
+    out['debt_service_coverage'] = _div(out['ebitda_ltm'], f['interest_ltm'].fillna(0) + f['current_debt'].fillna(0))
+    eps_q, eps_a = _frame(facts, FLOWS['eps'], 'q'), _frame(facts, FLOWS['eps'], 'a')
+    eq = quarters(eps_q, eps_a)
+    out['eps_q'] = asof(pd.Series(eq['value'].to_numpy(dtype='float64'), index=pd.DatetimeIndex(eq['avail'])), times)         if len(eq) else np.nan
+    out['eps_ltm'] = f['eps_ltm'].fillna(_div(f['net_income_ltm'], shares))
+    out['short_investments'], out['preferred_equity'] = f['short_investments'], f['preferred']
+    out['minority_interest'] = f['minority_interest']
     out['current_ratio'] = _div(f['current_assets'], f['current_liabilities'])
     quick = f[['cash', 'short_investments', 'receivables']].sum(axis=1, min_count=1)
     out['quick_ratio'] = _div(quick, f['current_liabilities'])
@@ -290,6 +307,12 @@ def dcf(fq: pd.DataFrame, price: pd.Series, mcap: pd.Series, rf: pd.Series, b: p
     return per_share.where((fcf > 0) & ok & (fq['shares'] > 0))
 
 
+def enterprise_value(mcap: pd.Series, fq: pd.DataFrame) -> pd.Series:
+    """Market cap + debt + preferred + minority interest - cash - short-term investments (missing items count 0)."""
+    z = lambda c: fq[c].fillna(0)  # noqa: E731
+    return mcap + z('total_debt') + z('preferred_equity') + z('minority_interest') - z('cash') - z('short_investments')
+
+
 def compute(facts: dict, prices: pd.Series, market: pd.Series, rf: pd.Series) -> dict[str, pd.DataFrame]:
     """-> {'quarterly': frame, 'daily': frame}, both indexed by when each row's inputs were all public."""
     events = sorted({t for parts in facts.values() for k in ('q', 'a') if parts.get(k) is not None and not parts[k].empty
@@ -315,8 +338,13 @@ def compute(facts: dict, prices: pd.Series, market: pd.Series, rf: pd.Series) ->
     d['earnings_yield'] = _div(fq['net_income_ltm'], d['market_cap'])
     d['pe'] = _div(d['market_cap'], fq['net_income_ltm']).where(fq['net_income_ltm'] > 0)
     d['price_to_book'] = _div(d['market_cap'], fq['equity'])
-    d['enterprise_value'] = d['market_cap'] + fq['total_debt'].fillna(0) - fq['cash'].fillna(0)
-    d['ev_to_ebitda'] = _div(d['enterprise_value'], fq['ebitda_ltm']).where(fq['ebitda_ltm'] > 0)
+    d['enterprise_value'] = enterprise_value(d['market_cap'], fq)
+    ev = d['enterprise_value']
+    d['ev_to_ebitda'] = _div(ev, fq['ebitda_ltm']).where(fq['ebitda_ltm'] > 0)
+    d['ev_to_ebit'] = _div(ev, fq['ebit_ltm']).where(fq['ebit_ltm'] > 0)
+    d['ev_to_revenue'] = _div(ev, fq['revenue_ltm']).where(fq['revenue_ltm'] > 0)
+    d['ev_to_fcf'] = _div(ev, fq['fcf_ltm']).where(fq['fcf_ltm'] > 0)
+    d['price_to_ev'] = _div(d['market_cap'], ev).where(ev > 0)
     d['dividend_yield'] = _div(fq['dividends_ltm'], d['market_cap'])
     d['beta'], d['risk_free'] = b, r
     d['capm_return'] = r + b * ERP
@@ -327,5 +355,6 @@ def compute(facts: dict, prices: pd.Series, market: pd.Series, rf: pd.Series) ->
     lo, hi = dcf(fq, prices, d['market_cap'], r, b + BETA_SHOCK), dcf(fq, prices, d['market_cap'], r, b - BETA_SHOCK)
     d['dcf_low_ps'], d['dcf_high_ps'] = np.fmin(lo, hi), np.fmax(lo, hi)
     d['dcf_upside'] = _div(d['dcf_value_ps'], prices) - 1
+    d['price_to_dcf'] = _div(prices, d['dcf_value_ps']).where(d['dcf_value_ps'] > 0)
     d = d.dropna(subset=['market_cap'])
     return {'quarterly': quarterly, 'daily': d[DAILY_COLUMNS]}

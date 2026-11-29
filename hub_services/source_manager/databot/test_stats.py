@@ -120,3 +120,39 @@ def test_sue_needs_three_years_of_quarters_and_a_year_before():
     q = pd.DataFrame({'avail': ends + pd.Timedelta(days=30), 'end': ends, 'value': [10.0] * 10})
     r = stats.sue(q, stats.EMPTY.copy(), pd.DatetimeIndex([ends[-1] + pd.Timedelta(days=31)])).iloc[0]
     assert r['earnings_q'] == 10 and math.isnan(r['sue'])
+
+
+def richer_company():
+    """company() plus diluted EPS (quarters 1, 1, 1, year 5, then 1.5), preferred 20, minority interest 30 and
+    short-term investments 40."""
+    c = company()
+    bal = lambda v: rows(('2025-11-01', '2025-09-30', v), ('2026-02-15', '2025-12-31', v), ('2026-05-01', '2026-03-31', v))  # noqa: E731
+    ni = c['NetIncomeLoss']
+    c['EarningsPerShareDiluted'] = {'q': ni['q'].assign(value=ni['q']['value'] / 10), 'a': ni['a'].assign(value=5.0)}
+    c['PreferredStockValue'], c['MinorityInterest'], c['ShortTermInvestments'] = {'q': bal(20)}, {'q': bal(30)}, {'q': bal(40)}
+    return c
+
+
+def test_eps_and_debt_service_coverage():
+    f = stats.fundamentals(richer_company(), pd.DatetimeIndex([T('2026-05-02')])).iloc[0]
+    assert f['eps_q'] == pytest.approx(1.5)                            # Q1 2026
+    assert f['eps_ltm'] == pytest.approx(1 + 1 + 2 + 1.5)              # Q4 2025 = 5 - 3
+    assert f['debt_service_coverage'] == pytest.approx(82.5 / 50)      # EBITDA (EBIT, no D&A) / debt due in a year
+    g = stats.fundamentals(company(), pd.DatetimeIndex([T('2026-05-02')])).iloc[0]
+    assert g['eps_ltm'] == pytest.approx(55 / 10)                      # no EPS reported: net income / shares
+
+
+def test_enterprise_value_and_its_multiples():
+    days = pd.date_range('2026-01-02 21:00', '2026-05-29 21:00', freq='B', tz='UTC')
+    prices = pd.Series(np.linspace(100, 120, len(days)), index=days)
+    out = stats.compute(richer_company(), prices, prices * 5, pd.Series([4.0], index=[T('2025-12-31')]))
+    a = out['daily'].loc[lambda d: d.index > T('2026-05-02')].iloc[0]
+    q = out['quarterly'].iloc[-1]
+    ev = a['market_cap'] + 250 + 20 + 30 - 100 - 40
+    assert a['enterprise_value'] == pytest.approx(ev)
+    assert a['ev_to_ebitda'] == pytest.approx(ev / 82.5) and a['ev_to_ebit'] == pytest.approx(ev / 82.5)
+    assert a['ev_to_revenue'] == pytest.approx(ev / 550)
+    assert a['ev_to_fcf'] == pytest.approx(ev / q['fcf_ltm'])
+    assert a['price_to_ev'] == pytest.approx(a['market_cap'] / ev)
+    if not math.isnan(a['dcf_value_ps']):
+        assert a['price_to_dcf'] == pytest.approx(a['price'] / a['dcf_value_ps'])
