@@ -61,6 +61,10 @@ FACTS_URL = 'https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json'
 SUBMISSIONS_PAGE_URL = 'https://data.sec.gov/submissions/{name}'
 REPORT_TEXT_MAX = 1_000_000                   # characters of a report's text kept (a 10-K is ~300k)
 NO_TEXT_FORMS = {'3', '3/A', '4', '4/A', '5', '5/A', '144', '144/A'}
+# Offering documents (424B prospectus and pricing supplements, free writing prospectuses) are listed with their link but
+# not read: a bank files tens of thousands (structured notes), and reading them all kept JPM's and GS's first runs
+# going for hours, holding every text in memory until the process hit its memory limit and started over.
+OFFERING_PREFIXES = ('424', 'FWP')
 _THROTTLE = Throttle(0.15)                    # < 10 requests/second
 _UNITS = ('USD', 'USD/shares', 'shares', 'pure')
 _NAMESPACES = ('us-gaap', 'dei', 'ifrs-full')
@@ -508,7 +512,9 @@ class EdgarConnector(SourceConnector):
             acc = f['acc'].replace('-', '')
             url = ARCHIVE_URL.format(cik=cik, acc=acc, doc=f['doc']) if f['doc'] else ''
             row = {'form': form, 'filed': f['filed'], 'period': f['period'], 'title': f['title'], 'url': url, 'text': ''}
-            if url and form.upper() not in NO_TEXT_FORMS and not _readable(f['doc']):
+            if url and form.upper().startswith(OFFERING_PREFIXES):
+                row['note'] = 'offering document: listed, not read; see url'
+            elif url and form.upper() not in NO_TEXT_FORMS and not _readable(f['doc']):
                 row['note'] = 'document is not text (e.g. a PDF); see url'
             elif url and form.upper() not in NO_TEXT_FORMS:
                 try:

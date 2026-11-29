@@ -184,3 +184,18 @@ def test_reports_incremental_only_new(conn):
     parts = conn.fetch('reports', {'ticker': 'AAPL'}, datetime(2026, 10, 29, 13, tzinfo=timezone.utc))
     assert set(parts) == {'8-K', '4'}
     assert len(parts['8-K']) == 1
+
+
+def test_offering_documents_are_listed_not_read(conn, monkeypatch):
+    rec = {k: list(v) for k, v in RECENT['filings']['recent'].items()}
+    for k, v in {'accessionNumber': ['0001-26-000007', '0001-26-000008'],
+                 'acceptanceDateTime': ['2026-10-26T12:00:00.000Z', '2026-10-25T12:00:00.000Z'],
+                 'form': ['424B2', 'FWP'], 'items': ['', ''], 'primaryDocument': ['note.htm', 'fwp.htm'],
+                 'primaryDocDescription': ['PRICING SUPPLEMENT', 'FWP']}.items():
+        rec[k] += v
+    monkeypatch.setattr(edgar, 'get_json', lambda url, **kw: {'filings': {'recent': rec}})
+    parts = conn.fetch('reports', {'ticker': 'JPM'}, None)
+    assert list(parts['424B2']['text']) == [''] and list(parts['FWP']['text']) == ['']
+    assert parts['424B2']['url'].iloc[0].endswith('note.htm')
+    assert 'note.htm' not in conn.reads and 'fwp.htm' not in conn.reads
+    assert len(parts['8-K']) == 3                               # the rest is read as before
