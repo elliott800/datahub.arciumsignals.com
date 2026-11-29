@@ -479,7 +479,13 @@
           "RRSFS",
           "SAHMREALTIME",
           "GFDEGDQ188S",
-          "GDPNOW"
+          "GDPNOW",
+          "DGS1MO",
+          "DGS6MO",
+          "DGS1",
+          "DFEDTARU",
+          "DFEDTARL",
+          "IORB"
         ]
       }
     },
@@ -1353,7 +1359,13 @@
           "UMCSENT",
           "UNRATE",
           "VIXCLS",
-          "WALCL"
+          "WALCL",
+          "DGS1MO",
+          "DGS6MO",
+          "DGS1",
+          "DFEDTARU",
+          "DFEDTARL",
+          "IORB"
         ]
       },
       "_note": "Owner, Nov 16 2026: macro factors as the Discord hub reads them (FRED's current revised values); the macro analysis view uses these. 'series' keeps the first releases for point-in-time work."
@@ -1414,7 +1426,13 @@
           "UMCSENT",
           "UNRATE",
           "VIXCLS",
-          "WALCL"
+          "WALCL",
+          "DGS1MO",
+          "DGS6MO",
+          "DGS1",
+          "DFEDTARU",
+          "DFEDTARL",
+          "IORB"
         ]
       },
       "_note": "Owner, Nov 16 2026: first releases ('series'), the current revised values ('latest') and every revision ('revisions') are three separate recordings of each FRED series."

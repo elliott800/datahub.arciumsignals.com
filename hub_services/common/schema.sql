@@ -131,6 +131,11 @@ CREATE TABLE IF NOT EXISTS wh_options (
   spot          real,                          -- the underlying's price at the snapshot
   PRIMARY KEY (series_id, ts, expiry, side, strike)
 );
+-- greeks computed from iv at the snapshot (source_manager/options_greeks.py): BSM, vega per vol point, theta per day
+ALTER TABLE wh_options ADD COLUMN IF NOT EXISTS delta real;
+ALTER TABLE wh_options ADD COLUMN IF NOT EXISTS gamma real;
+ALTER TABLE wh_options ADD COLUMN IF NOT EXISTS vega real;
+ALTER TABLE wh_options ADD COLUMN IF NOT EXISTS theta real;
 
 CREATE TABLE IF NOT EXISTS wh_values (
   series_id integer NOT NULL REFERENCES wh_series(series_id) ON DELETE CASCADE,

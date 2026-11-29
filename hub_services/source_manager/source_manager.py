@@ -778,7 +778,7 @@ class SourceManager(WarehouseDaemon):
                     since = min(cps.values())
             out = connector.fetch_data(h['key'], h['params'], since, data_path)   # data contract enforced
             if options_store.is_chain(out):            # option chains: typed rows, not JSON per strike
-                n = options_store.write(hook_id, out)
+                n = options_store.write(hook_id, out, h['params'].get('ticker'))
                 catalog.mark_run(hook_id, 'ok', None, n, _next_in(h, interval))
                 if h['last_status'] not in (None, 'ok'):
                     self.log(f'{hook_id}: recovered')
