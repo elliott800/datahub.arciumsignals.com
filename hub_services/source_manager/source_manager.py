@@ -64,6 +64,13 @@ class _SkipDryRun(Exception):
     pass
 
 
+def _next_in(h: dict, interval: float) -> float:
+    """Seconds until a hook's next run after a good one: a session with a fixed time (us_close: the next trading
+    day's end of day) sets it, else the interval; a little jitter keeps hooks that started together from bunching."""
+    fixed = market_hours.seconds_until_next(h['params'].get('session'))
+    return fixed + random.uniform(0, 120) if fixed is not None else interval * random.uniform(1.0, 1.05)
+
+
 class SourceManager(WarehouseDaemon):
     process_name = 'source_manager'
     settings_path = SETTINGS_PATH
@@ -370,6 +377,13 @@ class SourceManager(WarehouseDaemon):
         gone = trackers.prune(cfg)
         if gone:
             self.log(f'trackers: removed lists of trackers no longer in settings: {", ".join(gone)}')
+        retired = [h['hook_id'] for h in catalog.list_hooks()     # a tracker taken out of settings records nothing
+                   if str(h.get('submitted_by') or '').startswith('tracker:') and h.get('enabled')
+                   and h['submitted_by'].split(':', 1)[1] not in cfg]
+        for hook_id in retired:
+            catalog.set_enabled(hook_id, False)
+        if retired:
+            self.log(f'trackers: {len(retired)} hooks of trackers no longer in settings switched off (their data is kept)')
         resolved = trackers.resolve(watchlist.fund_top)
         out = {}
         for name, spec in cfg.items():
@@ -765,7 +779,7 @@ class SourceManager(WarehouseDaemon):
             out = connector.fetch_data(h['key'], h['params'], since, data_path)   # data contract enforced
             if options_store.is_chain(out):            # option chains: typed rows, not JSON per strike
                 n = options_store.write(hook_id, out)
-                catalog.mark_run(hook_id, 'ok', None, n, interval * random.uniform(1.0, 1.05))
+                catalog.mark_run(hook_id, 'ok', None, n, _next_in(h, interval))
                 if h['last_status'] not in (None, 'ok'):
                     self.log(f'{hook_id}: recovered')
                 return n
@@ -778,7 +792,7 @@ class SourceManager(WarehouseDaemon):
                 run_key = _now().isoformat()
             n = records_store.write(hook_id, rows, run_key, revise=kspec.revisable)
             # A little jitter keeps hooks that started together from staying bunched.
-            catalog.mark_run(hook_id, 'ok', None, n, interval * random.uniform(1.0, 1.05))
+            catalog.mark_run(hook_id, 'ok', None, n, _next_in(h, interval))
             if n:
                 self.log(f'{hook_id}: +{n}')
             elif h['last_status'] not in (None, 'ok'):

@@ -240,15 +240,40 @@ class CryptoApi(_CandlesApi):
         return instrument.upper()
 
 
+def expiry_window(expiries: list[str], min_days: int | None, max_days: int | None, today=None) -> list[str]:
+    """The expiries (YYYY-MM-DD) min_days to max_days after today, New York time (pure, tested)."""
+    if min_days is None and max_days is None:
+        return expiries
+    from zoneinfo import ZoneInfo
+    today = today or datetime.now(ZoneInfo('America/New_York')).date()
+    out = []
+    for e in expiries:
+        days = (datetime.strptime(e, '%Y-%m-%d').date() - today).days
+        if (min_days is None or days >= min_days) and (max_days is None or days <= max_days):
+            out.append(e)
+    return out
+
+
+def near_strikes(df: pd.DataFrame, spot: float, n: int) -> pd.DataFrame:
+    """The rows of the n strikes below spot and the n at or above it (pure, tested)."""
+    levels = sorted(set(df['strike'].dropna()))
+    below = [k for k in levels if k < spot][-n:]
+    above = [k for k in levels if k >= spot][:n]
+    return df[df['strike'].isin(set(below) | set(above))]
+
+
 class OptionsApi(SubApi):
     name = 'options'
 
     def keys(self) -> dict[str, KeySpec]:
         return {'chain': KeySpec('frames', {'ticker': str, 'expiries': (int, str)}, incremental=False,
-                                 optional={'moneyness': (int, float), 'session': str},
+                                 optional={'moneyness': (int, float), 'session': str, 'min_days': int,
+                                           'max_days': int, 'strikes': int},
                                  default_interval=24 * 3600,
                                  description='Snapshot of the option chain for the nearest N expiries (or "all"): '
-                                             'spot, then calls / puts per expiry date, every strike.',
+                                             'spot, then calls / puts per expiry date. Optional: min_days / '
+                                             'max_days (expiries that many days out), strikes (that many '
+                                             'strikes below and above spot), moneyness (within +-x of spot).',
                                  path='options/{ticker}/{expiries}')}
 
     def fetch(self, key: str, params: dict, since: datetime | None):
@@ -256,14 +281,18 @@ class OptionsApi(SubApi):
             raise KeyError(f'yahoo options has no key {key!r}')
         e = params['expiries']
         n = None if str(e).lower() == 'all' else max(1, min(int(e), 12))
-        return self._chain(params['ticker'].upper(), n, params.get('moneyness'))
+        return self._chain(params['ticker'].upper(), n, params.get('moneyness'), params.get('min_days'),
+                           params.get('max_days'), params.get('strikes'))
 
-    def _chain(self, symbol: str, n: int | None, moneyness: float | None = None) -> dict:
-        """Spot plus calls and puts for the nearest n expiries (every expiry when n is None)."""
+    def _chain(self, symbol: str, n: int | None, moneyness: float | None = None, min_days: int | None = None,
+               max_days: int | None = None, strikes: int | None = None) -> dict:
+        """Spot plus calls and puts for the nearest n expiries (every expiry when n is None), optionally only the
+        expiries min_days to max_days out and the `strikes` strikes either side of spot."""
         t = yf.Ticker(symbol)
-        expiries = list(_call(lambda: t.options) or ())[:n]
+        expiries = expiry_window(list(_call(lambda: t.options) or ()), min_days, max_days)[:n]
         if not expiries:
-            raise RuntimeError(f'yahoo lists no option expiries for {symbol}')
+            raise RuntimeError(f'yahoo lists no option expiries for {symbol}'
+                               + (f' {min_days}-{max_days} days out' if min_days or max_days else ''))
         fetched = pd.Timestamp(datetime.now(timezone.utc)).floor('s')
         hist = _call(lambda: t.history(period='5d', interval='1d', auto_adjust=False, actions=False))
         if hist is None or hist.empty:
@@ -280,6 +309,10 @@ class OptionsApi(SubApi):
                 if moneyness:                       # only strikes within +-moneyness of spot
                     spot = out['spot']['close'].iloc[0]
                     df = df[(df['strike'] - spot).abs() <= float(moneyness) * spot]
+                    if df.empty:
+                        continue
+                if strikes:                         # only the `strikes` strikes below and above spot
+                    df = near_strikes(df, out['spot']['close'].iloc[0], int(strikes))
                     if df.empty:
                         continue
                 df = df.sort_values('strike', kind='stable').reset_index(drop=True)

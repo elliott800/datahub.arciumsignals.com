@@ -219,17 +219,19 @@
   },
   "trackers": {
     "_doc": "Each tracker's categories are named after the funds they track and are made once from here; after that edit them with the hub commands tracker_add / tracker_remove (whole watchlists, top-N holdings or single symbols). holdings: all = every holding, N = the N largest by weight; fund: true = the fund's own symbol.",
-    "_options": "Owner, Nov 16 2026: options are recorded at most every 4 hours. Two tiers: every tracked symbol every 4 hours during US market hours (nearest 3 expiries, strikes within 10% of spot) and every expiry and strike once a day. The Data Hub page lists every frequency in its checklist but only 4-hour and daily are recorded for options. Stored compactly in wh_options.",
-    "Options 4h": {
+    "_options": "Owner, Nov 28 2026: options are recorded once a day at the end of the US session (16:15 New York, 13:15 on half days; session us_close), for the Dow 30 and the Nasdaq 100 members and the tracked funds: every expiry 4 days to 2 years out, the 30 strikes below and the 30 above spot. Stored compactly in wh_options. (Nov 16: a 4-hour tier of the nearest 3 expiries is retired.)",
+    "Options": {
       "record": {
         "connection": "yahoo",
         "key": "options.chain",
         "mode": "record",
-        "every": 14400,
+        "every": 86400,
         "params": {
-          "expiries": 3,
-          "moneyness": 0.1,
-          "session": "us_regular"
+          "expiries": "all",
+          "min_days": 4,
+          "max_days": 730,
+          "strikes": 30,
+          "session": "us_close"
         }
       },
       "categories": {
@@ -238,39 +240,8 @@
           "fund": true
         },
         "QQQ": {
-          "holdings": 10,
+          "holdings": "all",
           "fund": true
-        },
-        "IWO": {
-          "fund": true
-        },
-        "SPY": {
-          "fund": true
-        },
-        "USO": {
-          "fund": true
-        },
-        "GLD": {
-          "fund": true
-        }
-      }
-    },
-    "Options": {
-      "record": {
-        "connection": "yahoo",
-        "key": "options.chain",
-        "mode": "record",
-        "every": 86400,
-        "params": {
-          "expiries": "all"
-        }
-      },
-      "categories": {
-        "DIA": {
-          "holdings": "all"
-        },
-        "QQQ": {
-          "holdings": 10
         },
         "IWO": {
           "fund": true
