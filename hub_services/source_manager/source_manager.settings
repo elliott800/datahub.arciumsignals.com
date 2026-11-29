@@ -217,7 +217,8 @@
         "HYG",
         "VUG",
         "VTV",
-        "COPX"
+        "COPX",
+        "JNK"
       ]
     }
   },
@@ -498,7 +499,10 @@
           "DGS1",
           "DFEDTARU",
           "DFEDTARL",
-          "IORB"
+          "IORB",
+          "DGORDER",
+          "VXNCLS",
+          "OVXCLS"
         ]
       }
     },
@@ -1640,7 +1644,10 @@
           "DGS1",
           "DFEDTARU",
           "DFEDTARL",
-          "IORB"
+          "IORB",
+          "DGORDER",
+          "VXNCLS",
+          "OVXCLS"
         ]
       },
       "_note": "Owner, Nov 16 2026: macro factors as the Discord hub reads them (FRED's current revised values); the macro analysis view uses these. 'series' keeps the first releases for point-in-time work."
@@ -1707,7 +1714,10 @@
           "DGS1",
           "DFEDTARU",
           "DFEDTARL",
-          "IORB"
+          "IORB",
+          "DGORDER",
+          "VXNCLS",
+          "OVXCLS"
         ]
       },
       "_note": "Owner, Nov 16 2026: first releases ('series'), the current revised values ('latest') and every revision ('revisions') are three separate recordings of each FRED series."
