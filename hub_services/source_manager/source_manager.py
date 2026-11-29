@@ -72,6 +72,17 @@ def _next_in(h: dict, interval: float) -> float:
     return fixed + random.uniform(0, 120) if fixed is not None else interval * random.uniform(1.0, 1.05)
 
 
+_MEMLOG: dict = {'_': (0, 0.0)} if os.environ.get('HUB_MEMLOG') else {}   # job kind -> (runs, RSS MB grown)
+
+
+def _rss_mb() -> float:
+    try:
+        with open('/proc/self/statm') as f:
+            return int(f.read().split()[1]) * 4096 / 2 ** 20
+    except OSError:
+        return 0.0
+
+
 def _malloc_trim() -> None:
     """Hand freed memory back to the system (glibc keeps it otherwise: large temporary buffers, such as the EDGAR
     report texts, left the process growing until pm2's memory limit restarted it). No-op off glibc."""
@@ -144,6 +155,12 @@ class SourceManager(WarehouseDaemon):
 
     # -- memory diagnosis (HUB_TRACEMALLOC=1): every 5 minutes, log what grew most since the start --
     def _memory_tasks(self) -> list[TimedTask]:
+        if os.environ.get('HUB_MEMLOG'):
+            def by_job() -> None:
+                top = sorted(_MEMLOG.items(), key=lambda kv: -kv[1][1])[:8]
+                self.log(f'memory: rss {_rss_mb():.0f} MB; growth during runs, by job kind: '
+                         + '; '.join(f'{k} {mb:+.0f} MB over {n} runs' for k, (n, mb) in top))
+            return [TimedTask('memory', 300.0, by_job)]
         if not os.environ.get('HUB_TRACEMALLOC'):
             return []
         import tracemalloc
@@ -812,9 +829,14 @@ class SourceManager(WarehouseDaemon):
         self._ran_last_tick = started
 
     def _run_tracked(self, h: dict) -> None:
+        before = _rss_mb() if _MEMLOG else 0
         try:
             self._rows_last_tick = self._run_hook(h)
         finally:
+            if _MEMLOG:
+                k = f"{h['connection_name']}:{h['key']}"
+                n, mb = _MEMLOG.get(k, (0, 0.0))
+                _MEMLOG[k] = (n + 1, mb + _rss_mb() - before)
             with self._inflight_lock:
                 self._inflight.pop(h['hook_id'], None)
 
