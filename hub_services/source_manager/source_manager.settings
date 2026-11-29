@@ -236,12 +236,10 @@
       },
       "categories": {
         "DIA": {
-          "holdings": "all",
-          "fund": true
+          "holdings": "all"
         },
         "QQQ": {
-          "holdings": "all",
-          "fund": true
+          "holdings": "all"
         },
         "IWO": {
           "fund": true
@@ -254,6 +252,13 @@
         },
         "GLD": {
           "fund": true
+        },
+        "ETFs": {
+          "symbols": [
+            "DIA",
+            "QQQ"
+          ],
+          "description": "The Dow and Nasdaq 100 funds themselves (their holdings are the DIA and QQQ categories)"
         }
       }
     }
