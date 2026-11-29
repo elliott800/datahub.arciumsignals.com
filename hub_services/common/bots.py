@@ -31,12 +31,18 @@ JOB_BOTS = [
      'End-of-day option chains for the Dow 30, the Nasdaq 100 and the tracked funds: every expiry 4 days to 2 years '
      'out, 30 strikes either side of spot, with bid, ask, last, volume, open interest, implied volatility and greeks'),
     ('yahoo', 'options.chain', None, 'yahoo-options-collector', 'collector', 'Option chains from Yahoo (other trackers)'),
+    ('yahoo', 'stocks.earnings', None, 'earnings-estimates-collector', 'collector',
+     "Each stock's EPS estimate and reported EPS at every announcement, and a daily snapshot of the consensus for "
+     'this and next quarter'),
     ('yahoo', 'breadth', None, 'breadth-collector', 'collector',
      "Market breadth: the share of an index's members above their 50-week average"),
     ('yahoo', None, None, 'yahoo-collector', 'collector', 'Yahoo bars and valuation snapshots'),
     ('datahub', 'stats', None, 'stats-bot', 'processor',
      'Per-stock statistics from recorded financials and prices: LTM financials, ratios, EV, EV/EBITDA, P/E, P/B, '
      'dividend yield, beta, WACC, DCF, earnings surprise (SUE)'),
+    ('datahub', 'estimates', None, 'earnings-estimates-bot', 'processor',
+     'Per announcement: the EPS estimate then and a month before, the actual, and the next quarter estimate as of '
+     'the announcement, with the surprise'),
     ('datahub', 'filings', None, 'filing-ticks-bot', 'processor',
      "Tick series of each stock's 8-K, Form 4 and 13D filings, from the recorded EDGAR filings"),
     ('fred', None, None, 'fred-collector', 'collector',

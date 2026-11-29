@@ -4,6 +4,8 @@ credentials: none
 connection: datahub (the Data Hub's own processing)
   key: stats {ticker}   -> frames  stats/<ticker>/quarterly and /daily
   key: filings {ticker} -> frames  filing_ticks/<ticker>/8-K, /4 and /13D: one row per filing at acceptance (tick)
+  key: estimates {ticker} -> frame estimates/<ticker>: per announcement, the EPS estimate then and a month before,
+                         the actual, and the next quarter's estimate as of the announcement (databot/estimates.py)
 
 Reads, for one stock: its EDGAR financials (sec_edgar facts), its daily closes (Webull, else Yahoo), the market's
 daily closes (SPY) and the 10-year Treasury yield (FRED DGS10). Writes the reference series hub_services/
@@ -17,7 +19,7 @@ from datetime import datetime
 import pandas as pd
 
 from hub_services.source_manager.broker.base import KeySpec, SourceConnector
-from hub_services.source_manager.databot import filing_ticks, stats
+from hub_services.source_manager.databot import estimates, filing_ticks, stats
 
 CLOSE_UTC = pd.Timedelta(hours=21)        # a daily bar's close is known after 4 pm New York
 PRICE_HOOKS = ('webull_stocks.stocks.candles.D.{t}', 'webull_stocks.etfs.candles.D.{t}',
@@ -25,6 +27,7 @@ PRICE_HOOKS = ('webull_stocks.stocks.candles.D.{t}', 'webull_stocks.etfs.candles
 FACTS_HOOK = 'sec_edgar.facts._statements.{t}'
 RF_HOOK = 'fred.series.DGS10'
 FILINGS_HOOK = 'sec_edgar.filings.{t}'
+EARNINGS_HOOK = 'yahoo.stocks.earnings.{t}'
 MARKET = 'SPY'
 
 
@@ -91,6 +94,24 @@ def _filings(ticker: str, since: datetime | None) -> list[dict]:
     return [{'time': r['idx_time'], 'data': r['data']} for r in rows]
 
 
+def _frames(hook_id: str) -> dict[str, pd.DataFrame]:
+    """A recorded frames hook's numeric frames, {part: frame indexed by time}."""
+    pg = _pg()
+    with pg.conn() as c:
+        rows = c.execute("""
+            SELECT s.part, s.field, v.ts, v.value FROM wh_series s JOIN wh_values v USING (series_id)
+            WHERE s.hook_id = %s""", (hook_id,)).fetchall()
+    if not rows:
+        return {}
+    df = pd.DataFrame(rows)
+    out = {}
+    for part, g in df.groupby('part'):
+        f = g.pivot_table(index='ts', columns='field', values='value', aggfunc='last')
+        f.index = pd.DatetimeIndex(pd.to_datetime(f.index, utc=True))
+        out[part] = f.astype('float64').sort_index()
+    return out
+
+
 class DataBotConnector(SourceConnector):
     connector_type = 'databot'
 
@@ -104,19 +125,35 @@ class DataBotConnector(SourceConnector):
             output_kind='frames', params={'ticker': str}, incremental=True, default_interval=3600,
             description="Tick series of the stock's filings from the warehouse's EDGAR filings: 8-K items and events, "
                         'Form 4 insider trades (shares, value, role) and 13D large-holder filings, at acceptance time.',
-            path='filing_ticks/{ticker}')}
+            path='filing_ticks/{ticker}'),
+            'estimates': KeySpec(
+            output_kind='frame', params={'ticker': str}, incremental=False, default_interval=6 * 3600,
+            description='Per earnings announcement: the EPS estimate at the announcement and a month before, the '
+                        "reported EPS, the next quarter's estimate as of the announcement, the surprise and the "
+                        'revision over the month, from the recorded Yahoo earnings.',
+            path='estimates/{ticker}')}
 
     @classmethod
     def growth_per_year(cls, key: str, params: dict) -> float | None:
         # rows a year for ONE stream (the storage planner applies this to each field of the hook)
         if key == 'filings':
-            return 60.0     # a Form 4 field: about 60 insider filings a year (8-K fields fewer)
+            return 60.0
+        if key == 'estimates':
+            return 4.0      # one row per quarterly announcement     # a Form 4 field: about 60 insider filings a year (8-K fields fewer)
         return 252.0        # a daily stats field (the quarterly fields add 4)
 
     def fetch(self, key: str, params: dict, since: datetime | None):
         ticker = str(params['ticker']).upper()
         if key == 'filings':
             return filing_ticks.ticks(_filings(ticker, since))
+        if key == 'estimates':
+            fr = _frames(EARNINGS_HOOK.format(t=ticker))
+            if 'announcements' not in fr:
+                raise RuntimeError(f'no Yahoo earnings recorded for {ticker} yet')
+            out = estimates.build(fr['announcements'], fr.get('trend'))
+            if out.empty:
+                raise RuntimeError(f'no announcements with an estimate or actual for {ticker}')
+            return out
         if key != 'stats':
             raise KeyError(f'databot has no key {key!r}')
         facts = _facts(ticker)

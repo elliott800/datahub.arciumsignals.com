@@ -7,6 +7,9 @@ keys (area.key):
   stocks.candles       {instrument, data_rate: D|W|M} -> adjusted OHLCV, UTC        data/equity/<instrument>/<rate>
   stocks.fundamentals  {ticker} -> frames income / balance / cashflow, quarterly     data/fundamentals/<ticker>
   stocks.valuation     {ticker} -> one row per fetch of key ratios                  data/valuation/<ticker>
+  stocks.earnings      {ticker} -> frames announcements (estimate, actual, surprise at each announcement, ~25 years)
+                       and trend (one snapshot per fetch of the EPS consensus for this and next quarter, now and
+                       7/30/60/90 days ago, and the next announcement date)          data/earnings/<ticker>
   etfs.candles         {instrument, data_rate} -> adjusted OHLCV (SPY, QQQ, GLD ...) data/equity/<instrument>/<rate>
   fx.candles           {instrument: EUR_USD, data_rate} -> OHLC, UTC                 data/yahoo_fx/<instrument>/<rate>
   crypto.candles       {instrument: BTC-USD, data_rate} -> OHLCV, UTC                data/crypto/<instrument>/<rate>
@@ -45,6 +48,8 @@ VALUATION_FIELDS = ['marketCap', 'enterpriseValue', 'trailingPE', 'forwardPE', '
                     'priceToSalesTrailing12Months', 'enterpriseToEbitda', 'beta', 'dividendYield',
                     'profitMargins', 'returnOnEquity', 'debtToEquity', 'shortPercentOfFloat',
                     'sharesOutstanding', 'heldPercentInstitutions']
+TREND_PERIODS = {'0q': '0q', '+1q': '1q', '0y': '0y', '+1y': '1y'}
+TREND_AGES = {'current': '', '7daysAgo': '_7d', '30daysAgo': '_30d', '60daysAgo': '_60d', '90daysAgo': '_90d'}
 OPTION_FIELDS = ['strike', 'lastPrice', 'bid', 'ask', 'change', 'percentChange', 'volume', 'openInterest',
                  'impliedVolatility', 'inTheMoney']
 # ETFs that were stored under the old single "candles" key (see renamed_key).
@@ -166,10 +171,17 @@ class StocksApi(_CandlesApi):
             'valuation': KeySpec('frame', {'ticker': str}, incremental=False, default_interval=24 * 3600,
                                  description='Daily snapshot of key valuation ratios.',
                                  path='valuation/{ticker}'),
+            'earnings': KeySpec('frames', {'ticker': str}, incremental=False, default_interval=24 * 3600,
+                                description='EPS estimate, reported EPS and surprise at each announcement (about 25 '
+                                            'years), and a daily snapshot of the consensus for this and next quarter '
+                                            '(now and 7/30/60/90 days ago) with the next announcement date.',
+                                path='earnings/{ticker}'),
         }
 
     @classmethod
     def growth_per_year(cls, key: str, params: dict) -> float | None:
+        if key == 'earnings':
+            return 365.0        # a trend field: one snapshot a day (announcement fields add 4 a year)
         return 365.0 if key == 'valuation' else super().growth_per_year(key, params)
 
     def fetch(self, key: str, params: dict, since: datetime | None):
@@ -177,7 +189,16 @@ class StocksApi(_CandlesApi):
             return self._fundamentals(params['ticker'])
         if key == 'valuation':
             return self._valuation(params['ticker'])
+        if key == 'earnings':
+            return self._earnings(params['ticker'].upper())
         return super().fetch(key, params, since)
+
+    def _earnings(self, symbol: str) -> dict[str, pd.DataFrame]:
+        t = yf.Ticker(symbol)
+        dates = _call(lambda: t.get_earnings_dates(limit=100), empty_ok=True)
+        trend = _call(lambda: t.eps_trend, empty_ok=True)
+        est = _call(lambda: t.earnings_estimate, empty_ok=True)
+        return earnings_frames(dates, trend, est, pd.Timestamp.now(tz='UTC'), symbol)
 
     def _fundamentals(self, symbol: str) -> dict[str, pd.DataFrame]:
         t = yf.Ticker(symbol)
@@ -207,6 +228,45 @@ class StocksApi(_CandlesApi):
             raise RuntimeError(f'yahoo returned no valuation fields for {symbol}')
         fetched = pd.Timestamp(datetime.now(timezone.utc)).floor('min')
         return pd.DataFrame([row], index=pd.DatetimeIndex([fetched], name='available'))
+
+
+def earnings_frames(dates, trend, est, now: pd.Timestamp, symbol: str = '') -> dict[str, pd.DataFrame]:
+    """Yahoo's earnings dates / EPS trend / estimate tables -> the announcements and trend frames (pure, tested)."""
+    out: dict[str, pd.DataFrame] = {}
+    next_ann = None
+    if dates is not None and not dates.empty:
+        d = dates.rename(columns={'EPS Estimate': 'eps_estimate', 'Reported EPS': 'eps_actual',
+                                  'Surprise(%)': 'surprise_pct'})
+        d = d.reindex(columns=['eps_estimate', 'eps_actual', 'surprise_pct']).apply(pd.to_numeric, errors='coerce')
+        idx = pd.DatetimeIndex(pd.to_datetime(d.index))
+        idx = idx.tz_convert('UTC') if idx.tz is not None else idx.tz_localize('America/New_York').tz_convert('UTC')
+        d.index = pd.DatetimeIndex(idx, name='announced')
+        d = d.astype('float64').sort_index()
+        upcoming = d.index[d.index > now]
+        next_ann = upcoming.min() if len(upcoming) else None
+        past = d[(d.index <= now) & d['eps_actual'].notna()]
+        past = past[~past.index.duplicated(keep='last')]
+        if not past.empty:
+            out['announcements'] = past
+    row: dict[str, float] = {}
+    if trend is not None and not trend.empty:
+        for per, tag in TREND_PERIODS.items():
+            if per in trend.index:
+                for col, suf in TREND_AGES.items():
+                    v = pd.to_numeric(trend.loc[per].get(col), errors='coerce')
+                    if pd.notna(v):
+                        row[f'eps_{tag}{suf}'] = float(v)
+    if est is not None and not est.empty and 'numberOfAnalysts' in est:
+        for per, tag in (('0q', '0q'), ('+1q', '1q')):
+            if per in est.index and pd.notna(pd.to_numeric(est.loc[per, 'numberOfAnalysts'], errors='coerce')):
+                row[f'analysts_{tag}'] = float(est.loc[per, 'numberOfAnalysts'])
+    if row:
+        if next_ann is not None:
+            row['next_announcement'] = (next_ann - pd.Timestamp(0, tz='UTC')).total_seconds()
+        out['trend'] = pd.DataFrame([row], index=pd.DatetimeIndex([now.floor('min')], name='fetched')).astype('float64')
+    if not out:
+        raise RuntimeError(f'yahoo returned no earnings dates or estimates for {symbol}')
+    return out
 
 
 class EtfsApi(_CandlesApi):
