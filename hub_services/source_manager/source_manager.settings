@@ -227,7 +227,7 @@
         "mode": "record",
         "every": 86400,
         "params": {
-          "expiries": "all",
+          "expiries": "eod",
           "min_days": 4,
           "max_days": 730,
           "strikes": 30,

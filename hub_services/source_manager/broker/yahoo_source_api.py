@@ -270,7 +270,8 @@ class OptionsApi(SubApi):
                                  optional={'moneyness': (int, float), 'session': str, 'min_days': int,
                                            'max_days': int, 'strikes': int},
                                  default_interval=24 * 3600,
-                                 description='Snapshot of the option chain for the nearest N expiries (or "all"): '
+                                 description='Snapshot of the option chain for the nearest N expiries (or "all", or '
+                                             '"eod": every expiry, kept apart from "all" for end-of-day chains): '
                                              'spot, then calls / puts per expiry date. Optional: min_days / '
                                              'max_days (expiries that many days out), strikes (that many '
                                              'strikes below and above spot), moneyness (within +-x of spot).',
@@ -280,7 +281,7 @@ class OptionsApi(SubApi):
         if key != 'chain':
             raise KeyError(f'yahoo options has no key {key!r}')
         e = params['expiries']
-        n = None if str(e).lower() == 'all' else max(1, min(int(e), 12))
+        n = None if str(e).lower() in ('all', 'eod') else max(1, min(int(e), 12))   # eod: every expiry, own path
         return self._chain(params['ticker'].upper(), n, params.get('moneyness'), params.get('min_days'),
                            params.get('max_days'), params.get('strikes'))
 
