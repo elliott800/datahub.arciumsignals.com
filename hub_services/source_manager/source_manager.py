@@ -72,6 +72,16 @@ def _next_in(h: dict, interval: float) -> float:
     return fixed + random.uniform(0, 120) if fixed is not None else interval * random.uniform(1.0, 1.05)
 
 
+def _malloc_trim() -> None:
+    """Hand freed memory back to the system (glibc keeps it otherwise: large temporary buffers, such as the EDGAR
+    report texts, left the process growing until pm2's memory limit restarted it). No-op off glibc."""
+    try:
+        import ctypes
+        ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except Exception:
+        pass
+
+
 class SourceManager(WarehouseDaemon):
     process_name = 'source_manager'
     settings_path = SETTINGS_PATH
@@ -112,6 +122,7 @@ class SourceManager(WarehouseDaemon):
         self.log(f'bots: registered; {n} jobs given their bot')
 
     def _bots_tick(self) -> None:
+        _malloc_trim()
         try:
             bots.assign_hooks(self.process_name)
             bots.refresh_job_bots()
