@@ -396,13 +396,31 @@ class BreadthApi(SubApi):
     def keys(self) -> dict[str, KeySpec]:
         return {'above_ma': KeySpec('frame', {'index': str, 'weeks': int}, incremental=False, default_interval=24 * 3600,
                                     description='Share (%) of an index fund members above their N-week average (weekly).',
-                                    path='breadth/{index}/above_{weeks}w')}
+                                    path='breadth/{index}/above_{weeks}w'),
+                'new_highs_lows': KeySpec('frame', {'index': str, 'weeks': int}, incremental=False,
+                                          default_interval=24 * 3600,
+                                          description='Members of an index fund closing the week at an N-week high or '
+                                                      'low (weekly): value = highs - lows, with highs, lows and members.',
+                                          path='breadth/{index}/highs_lows_{weeks}w')}
+
+    @classmethod
+    def growth_per_year(cls, key: str, params: dict) -> float | None:
+        return 52.18                                    # one row a week
 
     def fetch(self, key: str, params: dict, since: datetime | None):
+        if key == 'new_highs_lows':
+            px = self._weekly_closes(str(params['index']).upper())
+            return highs_lows(px, int(params['weeks']))
         if key != 'above_ma':
             raise KeyError(f'yahoo breadth has no key {key!r}')
-        from hub_services.source_manager.broker.holdings_source_api import SsgaApi
         fund, n = str(params['index']).upper(), int(params['weeks'])
+        px = self._weekly_closes(fund)
+        return above_ma(px, n)
+
+    @staticmethod
+    def _weekly_closes(fund: str) -> pd.DataFrame:
+        """Ten years of weekly closes of the fund's current members, completed weeks only."""
+        from hub_services.source_manager.broker.holdings_source_api import SsgaApi
         members = SsgaApi.__new__(SsgaApi).holdings(fund)
         tickers = sorted({str(t).strip().upper().replace('.', '-').replace(' ', '-') for t in members['ticker'] if str(t).strip()})
         if len(tickers) < 50:
@@ -418,15 +436,44 @@ class BreadthApi(SubApi):
         if not closes:
             raise RuntimeError('yahoo returned no weekly prices for the members')
         px = pd.concat(closes, axis=1).sort_index()
-        px = px[px.index < pd.Timestamp.now(tz=px.index.tz).normalize() - pd.Timedelta(days=px.index[-1].weekday())] if len(px) > n else px
-        ma = px.rolling(n, min_periods=n).mean()
-        valid = ma.notna() & px.notna()
-        share = ((px > ma) & valid).sum(axis=1) / valid.sum(axis=1).where(lambda v: v > 0)
-        share = (share * 100).dropna()
-        share = share[valid.sum(axis=1).reindex(share.index) >= max(50, len(tickers) // 2)]
-        week_end = pd.Series(pd.to_datetime(share.index).tz_localize(None) + pd.Timedelta(days=4)).dt.tz_localize('UTC')
-        frame = pd.DataFrame({'value': share.to_numpy().astype('float64'), 'members': valid.sum(axis=1).reindex(share.index).to_numpy().astype('float64')})
-        return point_in_time(week_end + pd.Timedelta(hours=21), week_end, frame)
+        px = px.loc[:, ~px.columns.duplicated()]
+        if len(px) > 1:                                 # drop the week still in progress
+            px = px[px.index < pd.Timestamp.now(tz=px.index.tz).normalize() - pd.Timedelta(days=px.index[-1].weekday())]
+        return px
+
+
+def _week_close_stamp(index) -> pd.Series:
+    """A weekly bar (stamped Monday) is known at its Friday close, 21:00 UTC."""
+    week_end = pd.Series(pd.to_datetime(index).tz_localize(None) + pd.Timedelta(days=4)).dt.tz_localize('UTC')
+    return week_end
+
+
+def highs_lows(px: pd.DataFrame, n: int) -> pd.DataFrame:
+    """Per week, how many members closed at their n-week closing high (or low), the current week included (pure,
+    tested). Only weeks where at least half the members have n weeks of history count."""
+    hi = px.rolling(n, min_periods=n).max()
+    lo = px.rolling(n, min_periods=n).min()
+    valid = hi.notna() & px.notna()
+    highs = ((px >= hi) & valid).sum(axis=1)
+    lows = ((px <= lo) & valid).sum(axis=1)
+    members = valid.sum(axis=1)
+    keep = members >= max(50, px.shape[1] // 2)
+    week_end = _week_close_stamp(px.index[keep])
+    frame = pd.DataFrame({'value': (highs - lows)[keep].to_numpy(), 'highs': highs[keep].to_numpy(),
+                          'lows': lows[keep].to_numpy(), 'members': members[keep].to_numpy()}).astype('float64')
+    return point_in_time(week_end + pd.Timedelta(hours=21), week_end, frame)
+
+
+def above_ma(px: pd.DataFrame, n: int) -> pd.DataFrame:
+    tickers = list(px.columns)
+    ma = px.rolling(n, min_periods=n).mean()
+    valid = ma.notna() & px.notna()
+    share = ((px > ma) & valid).sum(axis=1) / valid.sum(axis=1).where(lambda v: v > 0)
+    share = (share * 100).dropna()
+    share = share[valid.sum(axis=1).reindex(share.index) >= max(50, len(tickers) // 2)]
+    week_end = _week_close_stamp(share.index)
+    frame = pd.DataFrame({'value': share.to_numpy().astype('float64'), 'members': valid.sum(axis=1).reindex(share.index).to_numpy().astype('float64')})
+    return point_in_time(week_end + pd.Timedelta(hours=21), week_end, frame)
 
 
 class YahooConnector(CompositeConnector):

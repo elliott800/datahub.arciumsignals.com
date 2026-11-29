@@ -428,6 +428,15 @@
       }
     },
     {
+      "connection": "yahoo",
+      "key": "breadth.new_highs_lows",
+      "mode": "update",
+      "params": {
+        "index": "SPY",
+        "weeks": 52
+      }
+    },
+    {
       "connection": "fred",
       "key": "series",
       "mode": "update",
