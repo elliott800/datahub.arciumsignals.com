@@ -29,6 +29,7 @@ if _ROOT not in sys.path:
 
 from hub_services.common import paths  # noqa: E402
 from hub_services.common.daemon import CommandError, TimedTask, WarehouseDaemon  # noqa: E402
+from hub_services.common import bots  # noqa: E402
 from hub_services.source_manager import articles, lists, trackers, watchlist, capsule_check, catalog, market_hours, options_store, records_store, registry, source_errors, storage  # noqa: E402
 from hub_services.source_manager.broker.base import DataContractError, data_tree  # noqa: E402
 from hub_services.source_manager.records_store import InvalidOutput  # noqa: E402
@@ -94,6 +95,28 @@ class SourceManager(WarehouseDaemon):
             self.log(f'connector discovery errors: {registry.DISCOVERY_ERRORS}')
         self._sync_settings()
         self._backfill_paths()
+        self._register_bots()
+
+    # ── the bot manager (common/bots.py) ──────────────────────────────────
+    def _register_bots(self) -> None:
+        st = storage.settings_of(self.settings)
+        wl_every = int((self.settings.get('watchlist') or {}).get('interval_seconds', 600))
+        bots.register('storage-bot', 'maintenance', 'Projects how much the warehouse will hold over its horizon and '
+                      'trims the oldest rows of the largest streams to stay within the storage budget',
+                      self.process_name, f"every {int(st['interval_seconds'])} s", int(st['interval_seconds']))
+        bots.register('watchlist-bot', 'maintenance', "Syncs each fund's holdings into its watchlist, turns trackers "
+                      'into jobs (end-of-day options), gives new stocks their bar jobs, refreshes the Webull bars at '
+                      'their rates, and keeps one recorder per asset', self.process_name, f'every {wl_every} s', wl_every)
+        n = bots.assign_hooks(self.process_name)
+        bots.refresh_job_bots()
+        self.log(f'bots: registered; {n} jobs given their bot')
+
+    def _bots_tick(self) -> None:
+        try:
+            bots.assign_hooks(self.process_name)
+            bots.refresh_job_bots()
+        except Exception as exc:
+            self.log(f'bots: {type(exc).__name__}: {exc}')
 
     def on_reload(self) -> None:
         registry.discover()                     # pick up newly added broker/*_source_api.py files
@@ -105,13 +128,15 @@ class SourceManager(WarehouseDaemon):
         return [TimedTask('run_hooks', float(self.settings.get('poll_tick_seconds', 1.0)), self._run_due),
                 TimedTask('storage', float(st['interval_seconds']), self._storage_tick),
                 TimedTask('watchlist', float((self.settings.get('watchlist') or {}).get('interval_seconds', 600)),
-                          self._watchlist_tick)]
+                          self._watchlist_tick),
+                TimedTask('bots', 60.0, self._bots_tick)]
 
     # ── storage: project the horizon, trim to fit the budget ──────────────
     def _storage_tick(self) -> None:
         if self._storage_thread and self._storage_thread.is_alive():
             return
-        self._storage_thread = threading.Thread(target=self._storage_pass, name='storage', daemon=True)
+        self._storage_thread = threading.Thread(target=bots.task_bot_wrap('storage-bot', self._storage_pass),
+                                                name='storage', daemon=True)
         self._storage_thread.start()
 
     def _storage_pass(self, apply: bool = True) -> dict:
@@ -414,7 +439,8 @@ class SourceManager(WarehouseDaemon):
     def _watchlist_tick(self) -> None:
         if getattr(self, '_wl_thread', None) and self._wl_thread.is_alive():
             return
-        self._wl_thread = threading.Thread(target=self._watchlist_pass, name='watchlist', daemon=True)
+        self._wl_thread = threading.Thread(target=bots.task_bot_wrap('watchlist-bot', self._watchlist_pass),
+                                           name='watchlist', daemon=True)
         self._wl_thread.start()
 
     @property
@@ -587,6 +613,12 @@ class SourceManager(WarehouseDaemon):
                                         bool(args.get('enabled', True)), owner=args.get('owner'),
                                         seed_id=args.get('seed_id'), seed_class=args.get('seed_class'),
                                         path_prefix=args.get('path_prefix'))
+        if command == 'bots':                     # the bot manager's list
+            return {'bots': bots.listing()}
+        if command == 'bot_enable':
+            if not args.get('name'):
+                raise CommandError('bot_enable needs name (and enabled: true or false)')
+            return bots.set_enabled(str(args['name']), bool(args.get('enabled', True)))
         if command == 'watchlist':
             watchlist.ensure_schema()
             return {'stocks': watchlist.listing(int(args.get('limit', 5000))), 'stages': watchlist.counts(),

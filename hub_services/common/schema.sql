@@ -66,6 +66,42 @@ CREATE TABLE IF NOT EXISTS wh_hooks (
   UNIQUE (connection_name, key, params)
 );
 CREATE INDEX IF NOT EXISTS wh_hooks_due_idx ON wh_hooks (enabled, next_run_at);
+ALTER TABLE wh_hooks ADD COLUMN IF NOT EXISTS bot text;        -- the bot this job belongs to (common/bots.py)
+CREATE INDEX IF NOT EXISTS wh_hooks_bot_idx ON wh_hooks (bot);
+
+-- the bot manager (common/bots.py): every scheduled function of the hub, by name
+CREATE TABLE IF NOT EXISTS wh_bots (
+  name             text PRIMARY KEY,
+  kind             text NOT NULL CHECK (kind IN ('collector', 'processor', 'maintenance')),
+  source           text NOT NULL DEFAULT 'task',   -- jobs (a family of hooks) | task (a timed task of a process)
+  description      text,
+  process          text,                           -- the hub process that runs it
+  schedule         text,
+  interval_seconds integer,
+  enabled          boolean NOT NULL DEFAULT true,
+  jobs             integer,                        -- job bots: hooks, hooks on, hooks failing
+  jobs_on          integer,
+  failing          integer,
+  last_run_at      timestamptz,
+  last_status      text,
+  last_error       text,
+  last_summary     jsonb,
+  next_run_at      timestamptz,
+  runs             bigint NOT NULL DEFAULT 0,
+  failures         bigint NOT NULL DEFAULT 0,
+  registered_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS wh_bot_runs (
+  id          bigserial PRIMARY KEY,
+  bot         text NOT NULL REFERENCES wh_bots(name) ON DELETE CASCADE,
+  started_at  timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz,
+  status      text NOT NULL,
+  summary     jsonb,
+  error       text
+);
+CREATE INDEX IF NOT EXISTS wh_bot_runs_bot_idx ON wh_bot_runs (bot, started_at DESC);
 
 CREATE TABLE IF NOT EXISTS wh_records (
   hook_id    text NOT NULL REFERENCES wh_hooks(hook_id) ON DELETE CASCADE,

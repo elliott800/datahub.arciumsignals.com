@@ -118,8 +118,15 @@ class TickRecorder(WarehouseDaemon):
         self._stream_stop.set()
 
     def build_tasks(self) -> list[TimedTask]:
-        return [TimedTask('flush', float(self.settings.get('flush_seconds', 30)), self.flush),
-                TimedTask('prune', 6 * 3600.0, self.prune)]
+        from hub_services.common import bots
+        every = float(self.settings.get('flush_seconds', 30))
+        bots.register('oanda-tick-recorder', 'collector', 'Streams live OANDA prices for the tracked instruments and '
+                      'writes the ticks to the warehouse', self.process_name, f'stream, written every {int(every)} s',
+                      int(every))
+        bots.register('tick-prune-bot', 'maintenance', 'Removes tick files older than keep_days', self.process_name,
+                      'every 6 h', 6 * 3600)
+        return [TimedTask('flush', every, bots.task_bot_wrap('oanda-tick-recorder', self.flush, every, log_run=False)),
+                TimedTask('prune', 6 * 3600.0, bots.task_bot_wrap('tick-prune-bot', self.prune, 6 * 3600.0))]
 
     def summary(self) -> dict:
         s = dict(getattr(self, '_stats', {}))

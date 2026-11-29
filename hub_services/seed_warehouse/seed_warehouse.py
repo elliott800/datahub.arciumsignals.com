@@ -58,10 +58,17 @@ class SeedWarehouse(WarehouseDaemon):
         return d if d and os.path.isdir(d) else None
 
     def build_tasks(self) -> list[TimedTask]:
+        from hub_services.common import bots
         iv = {**DEFAULT_SETTINGS['intervals'], **(self.settings.get('intervals') or {})}
-        tasks = [TimedTask('process_uploads', iv['process_uploads'], self.process_uploads)]
+        bots.register('seed-upload-bot', 'processor', 'Unpacks and checks seed packages uploaded to the seed warehouse',
+                      self.process_name, f"every {int(iv['process_uploads'])} s", int(iv['process_uploads']))
+        tasks = [TimedTask('process_uploads', iv['process_uploads'],
+                           bots.task_bot_wrap('seed-upload-bot', self.process_uploads, iv['process_uploads'], log_run=False))]
         if self.library_dir:
-            tasks.append(TimedTask('scan_library', iv['scan_library'], self.scan_library))
+            bots.register('seed-library-bot', 'processor', 'Scans the seed library folder for new and changed seeds',
+                          self.process_name, f"every {int(iv['scan_library'])} s", int(iv['scan_library']))
+            tasks.append(TimedTask('scan_library', iv['scan_library'],
+                                   bots.task_bot_wrap('seed-library-bot', self.scan_library, iv['scan_library'])))
         return tasks
 
     def on_start(self) -> None:

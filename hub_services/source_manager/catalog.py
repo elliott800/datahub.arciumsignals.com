@@ -139,19 +139,22 @@ def list_hooks(connection: str | None = None) -> list[dict]:
 def upsert_hook(hook_id: str, connection: str, key: str, params: dict, output_kind: str,
                 mode: str, interval_seconds: int, enabled: bool, submitted_by: str,
                 first_run_delay: float = 0.0, data_path: str | None = None) -> None:
+    from hub_services.common import bots
     next_run = _now() + timedelta(seconds=first_run_delay)
+    bot = bots.job_bot(connection, key, submitted_by)[0]
     with pg.conn() as c:
         c.execute(f"""
             INSERT INTO {pg.tbl('hooks')}
               (hook_id, connection_name, key, params, output_kind, mode, interval_seconds,
-               enabled, submitted_by, next_run_at, data_path)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+               enabled, submitted_by, next_run_at, data_path, bot)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT (hook_id) DO UPDATE SET
               output_kind = EXCLUDED.output_kind, mode = EXCLUDED.mode,
               interval_seconds = EXCLUDED.interval_seconds, enabled = EXCLUDED.enabled,
-              submitted_by = EXCLUDED.submitted_by, data_path = EXCLUDED.data_path, updated_at = now()
+              submitted_by = EXCLUDED.submitted_by, data_path = EXCLUDED.data_path, bot = EXCLUDED.bot,
+              updated_at = now()
         """, (hook_id, connection, key, Jsonb(params), output_kind, mode, interval_seconds,
-              enabled, submitted_by, next_run, data_path))
+              enabled, submitted_by, next_run, data_path, bot))
 
 
 def rename_hook(hook_id: str, new_key: str) -> str | None:
@@ -205,7 +208,8 @@ def due_hooks(force: bool = False) -> list[dict]:
     """Due hooks, ones that have run before first: their updates and retries are single quick
     requests, while a first run backfills full history. Otherwise a large backfill (thousands of
     new watchlist hooks) holds every retry and update of that connection until it finishes."""
-    where = "h.enabled AND c.enabled" + ("" if force else " AND h.next_run_at <= now()")
+    where = ("h.enabled AND c.enabled AND NOT EXISTS (SELECT 1 FROM wh_bots b WHERE b.name = h.bot AND NOT b.enabled)"
+             + ("" if force else " AND h.next_run_at <= now()"))      # a bot switched off holds its jobs
     with pg.conn() as c:
         return c.execute(f"""
             SELECT h.* FROM {pg.tbl('hooks')} h
