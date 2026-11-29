@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.log
+*.log.err
+# platform data-source credentials
+hub.settings
+# rebuilt seed cache
+.seed_cache/

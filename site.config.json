@@ -1,0 +1,16 @@
+{
+  "type": "python",
+  "start_command": "python hub_server.py",
+  "port": 8091,
+  "processes": {
+    "source-manager": "python hub_services/source_manager/source_manager.py",
+    "seed-warehouse": "python hub_services/seed_warehouse/seed_warehouse.py",
+    "tick-recorder": "python hub_services/tick_recorder/tick_recorder.py"
+  },
+  "database": false,
+  "persist": [
+    ".env",
+    "hub_services/hub.settings",
+    "data/ticks"
+  ]
+}

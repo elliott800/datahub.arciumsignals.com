@@ -1,0 +1,13 @@
+{
+  "host_name": "hub",
+  "database_url": "postgresql://USER:PASSWORD@127.0.0.1:5432/DBNAME  (the arciumsignals site's database)",
+  "secret_key": "the site's ARCIUM_SECRET_KEY (from its .env)",
+  "site_dir": null,
+  "seed_library_dir": null,
+  "credentials": {
+    "oanda": { "api_key": "", "account_id": "", "base_url": "https://api-fxpractice.oanda.com", "timezone": "America/New_York" },
+    "fred": { "api_key": "" },
+    "edgar": { "user_agent": "Arcium Hub you@example.com" },
+    "webull": { "app_key": "", "app_secret": "", "token_dir": "/path/outside/the/repo/webull_token" }
+  }
+}

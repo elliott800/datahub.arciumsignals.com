@@ -1,0 +1,6 @@
+{
+  "poll_tick_seconds": 1.0,
+  "platform_owner": "elliotthamilton800",
+  "library_dir": null,
+  "intervals": {"process_uploads": 3, "scan_library": 300}
+}

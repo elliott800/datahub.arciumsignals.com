@@ -1,0 +1,11 @@
+# hub_services (source_manager, seed_warehouse, tick_recorder); hub_server.py is stdlib only
+psycopg[binary]==3.3.4
+cryptography==42.0.8          # webull-openapi-python-sdk needs <43 on Python 3.12
+numpy==2.5.1
+pandas==3.0.5
+scipy==1.18.1
+powerlaw==2.0.0
+oandapyV20==0.7.2
+yfinance==1.5.2
+webull-openapi-python-sdk==3.0.4
+openpyxl==3.1.5

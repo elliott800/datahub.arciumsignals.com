@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arcium Signals Data Hub</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/nav-loader.js" defer></script>
+</head>
+<body data-hub="data">
+<header class="bar">
+  <div class="wrap wide">
+    <a class="brand" href="/">Arcium Signals<span class="hub-name">Data Hub</span></a>
+    <nav class="nav"><a href="https://datahub.arciumsignals.com/" aria-current=page>Data Hub</a><a href="https://brokerhub.arciumsignals.com/">Broker Hub</a><a href="https://seedhub.arciumsignals.com/">Seed Hub</a></nav>
+    <div class="account" id="account"></div>
+  </div>
+</header>
+<section class="wrap wide hero compact">
+  <div class="logos logos-hero">
+    <img class="logo-arcium" src="/arcium-signals-logo.png" alt="Arcium Signals" width="1195" height="233">
+  </div>
+  <h1>Accredited data sources for the Arcium engine.</h1>
+  <p>Browse the source APIs that feed Arcium. Every public source passes the strict DataCapsule contract and admin accreditation, and is reached through one data hub API with an account and API key.</p>
+</section>
+<main class="wrap wide" id="app" aria-live="polite"></main>
+<script src="/hub.js"></script>
+</body>
+</html>
