@@ -108,9 +108,10 @@ class DataBotConnector(SourceConnector):
 
     @classmethod
     def growth_per_year(cls, key: str, params: dict) -> float | None:
+        # rows a year for ONE stream (the storage planner applies this to each field of the hook)
         if key == 'filings':
-            return 60.0 * len(filing_ticks.FORM4) + 20.0 * 36   # Form 4s and 8-Ks a year, by their columns
-        return 252.0 * len(stats.DAILY_COLUMNS) + 4.0 * len(stats.QUARTERLY_COLUMNS)
+            return 60.0     # a Form 4 field: about 60 insider filings a year (8-K fields fewer)
+        return 252.0        # a daily stats field (the quarterly fields add 4)
 
     def fetch(self, key: str, params: dict, since: datetime | None):
         ticker = str(params['ticker']).upper()
