@@ -105,6 +105,7 @@ class SourceManager(WarehouseDaemon):
         self._rows_last_tick = 0
         self._ran_last_tick = 0
         self._storage_plan: dict | None = None
+        self._storage_raw: dict | None = None         # the plan with its stream table, for runway checks
         self._storage_thread: threading.Thread | None = None
         self._pool: ThreadPoolExecutor | None = None
         self._inflight: dict[str, str] = {}          # hook_id -> connection
@@ -189,8 +190,12 @@ class SourceManager(WarehouseDaemon):
         if p['over_budget']:
             self.log(f"storage: OVER BUDGET — even keep_rows={p['min_keep_rows']} projects "
                      f"{p['projected_gb']} GB > {p['usable_gb']} GB usable; new hooks are refused")
+        if p['warning']:
+            self.log(f"storage: {p['warning']} ({p['gb_per_year']} GB/year; {p['db_gb_now']} of "
+                     f"{p['usable_gb']} GB usable)")
         if apply:
             p['pruned_rows'] = storage.prune(p, self.log)
+        self._storage_raw = p
         self._storage_plan = storage.public(p)
         return self._storage_plan
 
@@ -205,7 +210,12 @@ class SourceManager(WarehouseDaemon):
         if self._storage_plan:
             sp = self._storage_plan
             s['storage'] = {k: sp.get(k) for k in ('keep_rows', 'over_budget', 'db_gb_now', 'projected_gb',
-                                                   'usable_gb', 'horizon_years', 'computed_at')}
+                                                   'budget_gb', 'usable_gb', 'horizon_years', 'computed_at',
+                                                   'runway_years', 'min_runway_years', 'low_runway', 'warning',
+                                                   'gb_per_year')}
+            s['storage']['growth_by_connection'] = dict(sorted(
+                ((n, b['gb_per_year']) for n, b in (sp.get('by_connection') or {}).items() if b['gb_per_year'] > 0),
+                key=lambda kv: -kv[1])[:8])
         if registry.DISCOVERY_ERRORS:
             s['discovery_errors'] = registry.DISCOVERY_ERRORS
         return s
@@ -299,6 +309,21 @@ class SourceManager(WarehouseDaemon):
         return {'connection': name, 'connector_type': connector_type, 'enabled': enabled,
                 'owner': owner, 'keys': sorted(keys)}
 
+    def _runway_problem(self, connection: str, key: str, params: dict) -> str | None:
+        """Why a new intraday hook may not be added: it would leave under min_runway_years of disk."""
+        p = self._storage_raw
+        if not p or not _intraday(params.get('data_rate')):
+            return None
+        conn = catalog.get_connection(connection) or {}
+        growth = storage._nominal_growth({'connector_type': conn.get('connector_type'), 'key': key,
+                                          'params': params}) or 0.0
+        runway = storage.runway_with(p, 'ohlcv' if key.startswith('candles') else 'values', growth)
+        if runway is None or runway >= p['min_runway_years']:
+            return None
+        return (f"storage: with this job the Data Hub runs out of storage in {runway:.1f} years, under the "
+                f"{p['min_runway_years']:g}-year minimum; raise the budget (now {p['budget_gb']} GB) or "
+                f"use a slower data rate")
+
     # ── hook submission (the only path that writes hooks) ─────────────────
     def _submit(self, spec: dict, submitted_by: str, skip_unchanged: bool = False, dry_run: bool = True) -> dict:
         connection, key = spec.get('connection'), spec.get('key')
@@ -350,11 +375,11 @@ class SourceManager(WarehouseDaemon):
                 failed.append({'hook_id': hook_id, 'reason': 'interval must be >= 1 second'})
                 continue
             existing = catalog.get_hook(hook_id)
-            if (not existing and self._storage_plan and self._storage_plan.get('over_budget')
-                    and _intraday(params.get('data_rate'))):
-                # over budget only stops new fast streams (intraday bars); economic series, filings and
+            short = None if existing else self._runway_problem(connection, key, params)
+            if short:
+                # only new fast streams (intraday bars) are refused; economic series, filings and
                 # daily-or-slower bars are small and still get added
-                failed.append({'hook_id': hook_id, 'reason': 'storage budget is full for intraday bars (see submit.py storage)'})
+                failed.append({'hook_id': hook_id, 'reason': short})
                 continue
             if (skip_unchanged and existing and existing['mode'] == mode
                     and existing['interval_seconds'] == interval and existing['enabled'] == enabled):
@@ -735,6 +760,15 @@ class SourceManager(WarehouseDaemon):
             return catalog.unsubscribe(args['username'], args['hook_id'])
         if command == 'storage':
             return self._storage_pass(apply=bool(args.get('apply')))
+        if command == 'storage_settings':
+            # saved in the database (wh_settings), then the plan is recomputed with them
+            vals = {k: args[k] for k in storage.DB_KEYS if args.get(k) is not None}
+            if 'budget_gb' in vals and not 1 <= float(vals['budget_gb']) <= 10_000:
+                raise CommandError('budget_gb must be between 1 and 10000')
+            if 'min_runway_years' in vals and float(vals['min_runway_years']) < storage.MIN_RUNWAY_YEARS:
+                raise CommandError(f'min_runway_years is at least {storage.MIN_RUNWAY_YEARS:g}')
+            storage.save_db_settings(vals, args.get('by'))
+            return storage.public(self._storage_pass(apply=False))
         if command == 'inspect_seed':
             from hub_services.source_manager.broker.seed_source_api import inspect_seed_classes
             try:

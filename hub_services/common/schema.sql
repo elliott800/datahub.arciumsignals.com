@@ -294,3 +294,12 @@ CREATE TABLE IF NOT EXISTS wh_cusip_tickers (
   ticker    text NOT NULL,
   mapped_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Hub-wide settings edited from the site (key -> json). 'storage': budget_gb, min_runway_years,
+-- horizon_years, headroom; they override the storage block of source_manager.settings.
+CREATE TABLE IF NOT EXISTS wh_settings (
+  key         text PRIMARY KEY,
+  value       jsonb NOT NULL DEFAULT '{}',
+  updated_at  timestamptz NOT NULL DEFAULT now(),
+  updated_by  text
+);

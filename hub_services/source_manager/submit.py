@@ -153,13 +153,18 @@ def main() -> int:
         print(f"projected at horizon: {p['projected_gb']} GB with keep_rows="
               f"{'all' if keep is None else keep}  (unlimited would be {p['projected_gb_if_unlimited']} GB)"
               f"{'  ** OVER BUDGET **' if p['over_budget'] else ''}")
+        rw = p.get('runway_years')
+        print(f"growth {p.get('gb_per_year')} GB/year  runway {'100+' if rw is None else rw} years "
+              f"(minimum {p.get('min_runway_years')})")
+        if p.get('warning'):
+            print(f"** {p['warning']} **")
         print(f"bytes/row {p['bytes_per_row']}  streams {p['streams']}"
               + (f"  pruned {p['pruned_rows']}" if 'pruned_rows' in p else ''))
         print()
-        print(f"{'connection':<26}{'streams':>8}{'trimmed':>8}{'rows now':>14}{'rows @horizon':>15}{'GB @horizon':>12}")
+        print(f"{'connection':<26}{'streams':>8}{'trimmed':>8}{'rows now':>14}{'rows @horizon':>15}{'GB @horizon':>12}{'GB/year':>9}")
         for name, b in sorted(p['by_connection'].items()):
             print(f"{name:<26}{b['streams']:>8}{b['trimmed_streams']:>8}{b['rows_now']:>14,}"
-                  f"{b['rows_projected']:>15,}{b['gb_projected']:>12}")
+                  f"{b['rows_projected']:>15,}{b['gb_projected']:>12}{b.get('gb_per_year', 0):>9}")
         return 0
 
     state = ipc.read_state(SourceManager.process_name)
