@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 
 NY = ZoneInfo('America/New_York')
 MIN_IV = 0.01
+TINY = 1e-30            # smaller than this is stored as 0 (real columns underflow below ~1e-38)
 YEAR_DAYS = 365.0
 TENORS = {'DGS1MO': 1 / 12, 'DGS3MO': 0.25, 'DGS6MO': 0.5, 'DGS1': 1.0, 'DGS2': 2.0, 'DGS10': 10.0, 'DGS20': 20.0,
           'DGS30': 30.0}
@@ -62,7 +63,7 @@ def bsm(S: float, K: float, T: float, r: float, q: float, sigma: float, call: bo
     else:
         delta = dq * (_N(d1) - 1)
         theta = decay + r * K * dr * _N(-d2) - q * S * dq * _N(-d1)
-    return delta, gamma, vega, theta / YEAR_DAYS
+    return tuple(0.0 if abs(x) < TINY else x for x in (delta, gamma, vega, theta / YEAR_DAYS))
 
 
 def years_to_expiry(ts: datetime, expiry: date) -> float:

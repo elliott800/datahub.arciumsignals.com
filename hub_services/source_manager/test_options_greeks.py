@@ -31,6 +31,11 @@ def test_unpriceable_inputs():
     assert bsm(0, 100, 0.5, 0.04, 0, 0.3, True) is None
 
 
+def test_far_out_of_the_money_is_storable():
+    g = bsm(100, 400, 0.02, 0.04, 0, 0.2, call=True)          # gamma ~1e-300: kept as 0, not an underflow
+    assert g is not None and all(x == 0 or abs(x) >= 1e-30 for x in g)
+
+
 def test_rate_curve():
     curve = [(0.25, 0.045), (2.0, 0.040), (10.0, 0.042)]
     assert rate_for(curve, 0.1) == 0.045 and rate_for(curve, 30) == 0.042
