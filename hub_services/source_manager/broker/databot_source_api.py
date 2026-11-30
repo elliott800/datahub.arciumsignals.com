@@ -239,7 +239,7 @@ class DataBotConnector(SourceConnector):
         return 252.0        # a daily stats field (the quarterly fields add 4)
 
     def fetch(self, key: str, params: dict, since: datetime | None):
-        ticker = str(params['ticker']).upper()
+        ticker = str(params.get('ticker', '')).upper()      # crisisflags takes an economy, not a ticker
         if key == 'filings':
             return filing_ticks.ticks(_filings(ticker, since))
         if key == 'estimates':
