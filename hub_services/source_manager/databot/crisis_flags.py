@@ -22,7 +22,10 @@ Checks (value, then bearish / bullish):
   cpi, ppi      y/y %: above 2.5 bullish (unless overheating); below 0 or 6 and above bearish
 Notes (crisis news): sovereign rating (S&P, Moody's, Fitch average; a downgrade in the last 30 days or a negative
 outlook bearish, an upgrade bullish), earthquakes / tsunamis (GDACS Orange or Red in 30 days bearish), WHO outbreak
-notices (30 days, noted), war coverage (GDELT escalation or sustained coverage bearish).
+notices (30 days, noted), war coverage (GDELT escalation or sustained coverage bearish), crisis headlines (Google
+News: the last 24 hours; a surge of 5 or more, at least 3x the 30-day daily average, bearish).
+Monitor-only economies ("watch": true, too little published data for the checks): only the yield curve and the crisis
+notes are kept; status is Crisis warning when a crisis note flags, else Monitoring.
 Counts are weighted (GDP growth and the GDP estimate count double). Status: Crisis warning when bearish flags are over
 75% of the flags or any crisis news flags; else Bullish / Neutral / Watch on Net = (bullish - bearish) / flags
 against +-20%. A figure older than its staleness limit raises nothing (n/a).
@@ -42,7 +45,7 @@ CFG = dict(yield_curve_below=0.0, capacity_below=70.0, capacity_overheat_above=9
            vol_extreme_high=0.95, vol_extreme_low=0.05, vol_change=0.05, export_move=0.10,
            conflict_spike_ratio=3.0, conflict_min_share=0.3, conflict_sustained_share=0.5, gdp_drop_pp=1.0,
            transport_move=0.05, gdp_bullish_above=2.5, unemployment_bullish_below=5.0,
-           disaster_levels=(2, 3), notes_days=30, crisis_bear_pct=0.75, neutral_band=0.20,
+           disaster_levels=(2, 3), notes_days=30, news_min=5, news_spike=3.0, news_base_days=7, crisis_bear_pct=0.75, neutral_band=0.20,
            weights={'gdp_growth': 2, 'gdp_estimate': 2})
 # key, sheet column, unit (pp = points as published, pct = fraction, x = ratio, pctile = 0..1)
 CHECKS = [('yield_curve', 'Curve', 'pp'), ('capacity', 'Capacity', 'pp'), ('index_drop', 'Drop', 'pct'),
@@ -51,8 +54,9 @@ CHECKS = [('yield_curve', 'Curve', 'pp'), ('capacity', 'Capacity', 'pp'), ('inde
           ('index_rise', 'Rise', 'pct'), ('vol_level', 'Volatility', 'pctile'), ('vol_change', 'Vol move', 'pct'),
           ('export_move', 'Export', 'pct'), ('cpi', 'CPI', 'pp'), ('ppi', 'PPI', 'pp')]
 NOTES = [('rating', 'Rating'), ('rating_prev', 'Previous'), ('quake', 'Quake'), ('outbreak', 'Outbreak'),
-         ('conflict', 'War')]
-STATUS = {1.0: 'Bullish', 0.0: 'Neutral', -1.0: 'Watch', -2.0: 'Crisis warning'}
+         ('conflict', 'War'), ('news', 'News')]
+STATUS = {1.0: 'Bullish', 0.0: 'Neutral', -1.0: 'Watch', -2.0: 'Crisis warning', 2.0: 'Monitoring'}
+WATCH_CHECKS = ('yield_curve',)            # the only check a monitor-only economy keeps
 STALE_MACRO = pd.Timedelta(days=365)       # a monthly / quarterly figure older than this is not current
 STALE_DAILY = pd.Timedelta(days=10)        # a daily market series that stopped this long ago is not current
 LETTERS = ['AAA', 'AA+', 'AA', 'AA-', 'A+', 'A', 'A-', 'BBB+', 'BBB', 'BBB-', 'BB+', 'BB', 'BB-', 'B+', 'B', 'B-',
@@ -238,6 +242,25 @@ def conflict_note(coverage: pd.Series | None, asof: pd.Timestamp, cfg=CFG) -> di
     return {'text': f'war coverage {m30:.2f}% of world news (30-day avg)', 'signal': OK}
 
 
+def news_note(heads: pd.DataFrame | None, asof: pd.Timestamp, cfg=CFG) -> dict:
+    """Crisis headlines of the last 24 hours: the count by kind and the latest; a surge flags."""
+    if heads is None or heads.empty or 'title' not in heads:
+        return {'text': '', 'signal': OK}
+    h = heads[heads.index <= asof]
+    day = h[h.index > asof - pd.Timedelta(days=1)]
+    if day.empty:
+        return {'text': '', 'signal': OK}
+    kinds = day['kind'].astype(str).value_counts()
+    last = day.iloc[-1]
+    src = f" ({last['source']})" if last.get('source') else ''
+    text = f"{len(day)} in 24h ({', '.join(f'{k} {n}' for k, n in kinds.items())}) · {last['title']}{src}"
+    prior = h[(h.index <= asof - pd.Timedelta(days=1)) & (h.index > asof - pd.Timedelta(days=31))]
+    span = (asof - pd.Timedelta(days=1) - h.index[0]).total_seconds() / 86400 if len(h) else 0
+    base = len(prior) / max(1.0, min(30.0, span))
+    surge = span >= cfg['news_base_days'] and len(day) >= cfg['news_min'] and len(day) >= cfg['news_spike'] * max(base, 1.0)
+    return {'text': ('SURGE: ' if surge else '') + text, 'signal': BEAR if surge else OK}
+
+
 # ── evaluation ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def _sig(v, bear=False, bull=False):
@@ -246,7 +269,7 @@ def _sig(v, bear=False, bull=False):
     return BEAR if bear else BULL if bull else OK
 
 
-def evaluate(inp: dict, notes: dict | None = None, cfg=CFG) -> dict:
+def evaluate(inp: dict, notes: dict | None = None, cfg=CFG, watch: bool = False) -> dict:
     """inp: {spreads: {label: value}, capacity, cpi, ppi, index_drop, sahm, put_call, gdp_change, transport,
     gdp_growth, unemployment, index_rise, vol_level, vol_change, export_move, export_side}, each None when missing
     or stale. notes: {key: {text, signal}}. Returns {values, signals, bear, bull, net, status}."""
@@ -305,7 +328,9 @@ def evaluate(inp: dict, notes: dict | None = None, cfg=CFG) -> dict:
     total = bull + bear
     net = (bull - bear) / total if total else math.nan
     news = any(n.get('signal') == BEAR for n in notes.values())
-    if news or (total and bear / total > f['crisis_bear_pct']):
+    if watch:
+        status = -2.0 if news else 2.0
+    elif news or (total and bear / total > f['crisis_bear_pct']):
         status = -2.0
     elif not total or abs(net) <= f['neutral_band']:
         status = 0.0
@@ -341,13 +366,17 @@ def flags_on(econ: dict, data: dict, asof: pd.Timestamp, cfg=CFG) -> tuple[dict,
         transport=larger_move(fresh(S.get('transport'), asof), wd) if S.get('transport') is not None and len(fresh(S.get('transport'), asof)) > wd else None,
         export_move=change_over(exp, wd) if len(exp) > wd else None,
         export_side=(econ.get('export') or {}).get('side', ''))
+    watch = bool(econ.get('watch'))
+    if watch:                          # monitor-only: the curve and the crisis notes
+        inp = {'spreads': inp['spreads']}
     rating = rating_state(data.get('ratings') or {}, asof) if econ.get('rating') else {'text': '', 'prev': '', 'signal': OK}
     notes = {'rating': {'text': rating['text'], 'signal': rating['signal']},
              'rating_prev': {'text': rating['prev'], 'signal': OK},
              'quake': quake_note(data.get('disasters'), econ.get('iso3', ''), asof, cfg),
              'outbreak': outbreak_note(data.get('outbreaks'), econ.get('who_names') or ([econ['name']] if econ.get('iso3') else []), asof, cfg),
-             'conflict': conflict_note(data.get('conflict'), asof, cfg)}
-    ev = evaluate(inp, notes, cfg)
+             'conflict': conflict_note(data.get('conflict'), asof, cfg),
+             'news': news_note(data.get('news'), asof, cfg)}
+    ev = evaluate(inp, notes, cfg, watch)
     row = {}
     for k, _, _ in CHECKS:
         v = ev['values'].get(k)

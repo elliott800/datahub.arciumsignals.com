@@ -41,7 +41,8 @@ FLAG_STAMP = pd.Timedelta(hours=22)       # each day's flags are taken at 22:00 
 RATING_AGENCIES = ('sp', 'moodys', 'fitch')
 PART_HOOKS = {'fred': ['fred.series.{i}'], 'putcall': ['cboe.putcall.{i}'], 'eurostat': ['intl.eurostat.ppi.{i}'],
               'stoxx': ['intl.stoxx.{i}'], 'bis': ['intl.bis.{i}'], 'oecd': ['intl.oecd.rates.{i}'],
-              'outlook': ['intl.oecd.gdp_outlook.{i}'], 'conflict': ['alerts.conflict.{i}']}
+              'outlook': ['intl.oecd.gdp_outlook.{i}'], 'conflict': ['alerts.conflict.{i}'],
+              'cbr': ['intl.cbr.zcyc']}
 
 
 def _pg():
@@ -124,7 +125,7 @@ def _part(part: str) -> pd.Series:
     kind, _, ident = part.partition(':')
     if kind == 'price':
         return _closes(_slug(ident))
-    field = 'estimate' if kind == 'outlook' else 'value'
+    field = 'estimate' if kind == 'outlook' else ident if kind == 'cbr' else 'value'    # cbr:t10 = the 10-year
     for h in PART_HOOKS.get(kind, []):
         s = _values(_slug(h.format(i=ident)), field)
         if len(s):
@@ -157,7 +158,8 @@ def crisis_data(econ: dict) -> dict:
     raw = {p: _part(p) for p in crisis_flags.parts_of(econ)}
     return {'series': crisis_flags.prepare(econ, raw), 'ratings': _rating(econ['rating']) if econ.get('rating') else {},
             'disasters': _records('alerts.disasters'), 'outbreaks': _records('alerts.outbreaks'),
-            'conflict': _part(f"conflict:{econ['rating']}") if econ.get('iso3') and econ.get('rating') else None}
+            'conflict': _part(f"conflict:{econ['rating']}") if econ.get('iso3') and econ.get('rating') else None,
+            'news': _records(f"alerts.news.{_slug(econ['rating'])}") if econ.get('iso3') and econ.get('rating') else None}
 
 
 def flag_days(now: datetime) -> pd.DatetimeIndex:

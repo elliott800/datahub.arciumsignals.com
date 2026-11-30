@@ -1,5 +1,5 @@
 {
- "_doc": "Economies of the global crisis flags (the Macro_Workbook Flags sheet). Series parts as the midend reads them: fred:ID[@yoy|ann|qoq_ann], price:SYMBOL, bis:FLOW.KEY, oecd:ISO3.MEASURE, eurostat:GEO, stoxx:INDEX, outlook:ISO3 (OECD GDP projection), putcall:RATIO; sahm \"computed\" = from unemployment. Kept the same in datahub (hub_services/source_manager/databot/economies.json) and the midend (api/economies.json).",
+ "_doc": "Economies of the global crisis flags (the Macro_Workbook Flags sheet). Series parts as the midend reads them: fred:ID[@yoy|ann|qoq_ann], price:SYMBOL, bis:FLOW.KEY, oecd:ISO3.MEASURE, eurostat:GEO, stoxx:INDEX, outlook:ISO3 (OECD GDP projection), putcall:RATIO, cbr:TENOR (Bank of Russia curve, t10 = 10 years); sahm \"computed\" = from unemployment; \"watch\": monitor-only (the yield curve and the crisis notes). Kept the same in datahub (hub_services/source_manager/databot/economies.json) and the midend (api/economies.json).",
  "regions": [
   "Global",
   "North America",
@@ -513,7 +513,8 @@
     "series": "price:BZ=F",
     "label": "Brent crude oil",
     "side": "exporter"
-   }
+   },
+   "watch": true
   },
   {
    "code": "AE",
@@ -567,7 +568,8 @@
     "series": "price:BZ=F",
     "label": "Brent crude oil",
     "side": "exporter"
-   }
+   },
+   "watch": true
   },
   {
    "code": "IR",
@@ -586,7 +588,8 @@
    },
    "who_names": [
     "Iran"
-   ]
+   ],
+   "watch": true
   },
   {
    "code": "IQ",
@@ -602,7 +605,8 @@
     "series": "price:BZ=F",
     "label": "Brent crude oil",
     "side": "exporter"
-   }
+   },
+   "watch": true
   },
   {
    "code": "RU",
@@ -617,7 +621,7 @@
     "gdp_estimate": "outlook:RUS"
    },
    "spreads": {
-    "10yr − 3mo": "oecd:RUS.IRLT - oecd:RUS.IR3TIB"
+    "10yr − 3mo": "cbr:t10 - cbr:t0_25"
    },
    "export": {
     "series": "price:BZ=F",
@@ -627,7 +631,8 @@
    "who_names": [
     "Russian Federation",
     "Russia"
-   ]
+   ],
+   "watch": true
   },
   {
    "code": "NO",
@@ -706,7 +711,8 @@
     "series": "price:BZ=F",
     "label": "Brent crude oil",
     "side": "exporter"
-   }
+   },
+   "watch": true
   },
   {
    "code": "VE",
@@ -725,7 +731,8 @@
    },
    "who_names": [
     "Venezuela"
-   ]
+   ],
+   "watch": true
   },
   {
    "code": "KZ",
@@ -741,7 +748,8 @@
     "series": "price:BZ=F",
     "label": "Brent crude oil",
     "side": "exporter"
-   }
+   },
+   "watch": true
   },
   {
    "code": "ID",

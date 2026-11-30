@@ -48,3 +48,30 @@ def test_gdacs_who_gdelt():
     assert w.iloc[0]['title'] == 'Cholera - Iraq'
     c = A.conflict_rows({'timeline': [{'data': [{'date': '20261128T000000Z', 'value': 0.12}]}]})
     assert c.index[0] == pd.Timestamp('2026-11-29', tz='UTC') and c.iloc[0]['value'] == 0.12
+
+
+def test_news_rows_and_kinds():
+    xml = ('<rss><channel>'
+           '<item><title>Missile strike hits Kyiv suburbs - Reuters</title><source>Reuters</source>'
+           '<link>https://x/1</link><pubDate>Sun, 29 Nov 2026 10:00:00 GMT</pubDate></item>'
+           '<item><title>Missile strike hits Kyiv suburbs - AP</title><source>AP</source>'
+           '<link>https://x/2</link><pubDate>Sun, 29 Nov 2026 11:00:00 GMT</pubDate></item>'
+           '<item><title>Nigeria cholera outbreak spreads to Lagos - BBC</title><source>BBC</source>'
+           '<link>https://x/3</link><pubDate>Sun, 29 Nov 2026 09:00:00 GMT</pubDate></item>'
+           '<item><title>Nigeria wins the cup - BBC</title><source>BBC</source>'
+           '<link>https://x/4</link><pubDate>Sun, 29 Nov 2026 12:00:00 GMT</pubDate></item>'
+           '</channel></rss>')
+    d = A.news_rows(xml)
+    assert list(d['kind']) == ['pandemic', 'war'] and d.iloc[1]['source'] == 'Reuters'
+    assert d.iloc[1]['title'] == 'Missile strike hits Kyiv suburbs'
+    assert d.index[0] == pd.Timestamp('2026-11-29 09:00', tz='UTC')
+    assert A.news_kind('Wartime memories') == 'war' and A.news_kind('Software update') == ''
+    assert A.news_kind('Sovereign default looms') == 'financial'
+
+
+def test_parse_cbr():
+    html = ('<table><tr><th>Date</th></tr><tr><td><a href="x">27.11.2026</a></td>'
+            + ''.join(f'<td>{v}</td>' for v in ['13.70', '13.93', '14.14', '14.35', '15.11', '15.70', '16.42', '16.77',
+                                                  '16.97', '17.08', '17.15', '17.26']) + '</tr></table>')
+    df = I.parse_cbr(html)
+    assert df.index[0] == pd.Timestamp('2026-11-27') and df.iloc[0]['t10'] == 16.97 and df.iloc[0]['t0_25'] == 13.70

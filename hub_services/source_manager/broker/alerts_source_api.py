@@ -10,10 +10,17 @@ keys:
   conflict {country}  -> DataFrame [value, period]  GDELT DOC 2.0: the day's share (%) of world English-language news
                          coverage that mentions the country together with war terms; stamped after the day ends.
                          GDELT allows one request every 5 seconds; a refusal (HTTP 429) raises and the run retries.
+  news {country}      -> DataFrame [title, source, link, kind]  Google News: headlines naming the country (in the
+                         title) with crisis terms, one row per headline at publication; kind war, unrest, disaster,
+                         pandemic or financial (by the terms in the title). Google News indexes wire services and
+                         national papers within minutes, so this is the fastest free text feed of material events.
 """
 from __future__ import annotations
 
 import json
+import re
+import xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -34,7 +41,27 @@ KIND = {'EQ': 'Earthquake', 'TS': 'Tsunami'}
 LEVEL = {'Green': 1, 'Orange': 2, 'Red': 3}
 UA = {'User-Agent': 'Mozilla/5.0 (Arcium Data Hub; crisis notes)'}
 FIRST_DAYS = 365                     # the first run reads this far back (GDACS, GDELT)
-_THROTTLE = {'gdacs': Throttle(1.0), 'who': Throttle(1.0), 'gdelt': Throttle(6.0)}
+_THROTTLE = {'gdacs': Throttle(1.0), 'who': Throttle(1.0), 'gdelt': Throttle(6.0), 'gnews': Throttle(3.0)}
+GNEWS = 'https://news.google.com/rss/search'
+# headline terms by kind; the first kind whose terms appear in a title is its kind (word starts, case-insensitive)
+NEWS_TERMS = {
+    'war': ['war', 'invasion', 'invade', 'airstrike', 'air strike', 'missile', 'drone strike', 'shelling', 'bombing',
+            'troops', 'offensive', 'ceasefire', 'military strike', 'warship'],
+    'unrest': ['coup', 'martial law', 'riot', 'insurgen', 'terror', 'assassinat', 'state of emergency', 'mass protest'],
+    'disaster': ['earthquake', 'tsunami', 'flood', 'hurricane', 'cyclone', 'typhoon', 'wildfire', 'volcan',
+                 'eruption', 'landslide', 'drought'],
+    'pandemic': ['outbreak', 'epidemic', 'pandemic', 'cholera', 'ebola', 'mpox', 'bird flu', 'measles', 'virus'],
+    'financial': ['default', 'sanction', 'devaluation', 'debt crisis', 'bailout', 'bank run', 'capital controls',
+                  'downgrade', 'imf'],
+}
+NEWS_QUERY = ('war OR invasion OR airstrike OR missile OR shelling OR bombing OR troops OR ceasefire OR coup OR '
+              '"martial law" OR riot OR insurgents OR terror OR terrorist OR assassination OR "state of emergency" OR '
+              'earthquake OR tsunami OR flood OR floods OR hurricane OR cyclone OR typhoon OR wildfire OR volcano OR '
+              'eruption OR landslide OR drought OR outbreak OR epidemic OR pandemic OR cholera OR ebola OR mpox OR '
+              '"bird flu" OR measles OR virus OR default OR sanctions OR devaluation OR "debt crisis" OR bailout OR '
+              '"bank run" OR "capital controls" OR downgrade OR IMF')
+_KIND_RE = [(k, re.compile(r'\b(' + '|'.join(re.escape(w) for w in ws) + ')', re.I)) for k, ws in NEWS_TERMS.items()]
+NEWS_COLS = ['title', 'source', 'link', 'kind']
 TEXT_COLS = ['kind', 'alert', 'iso3', 'country', 'name', 'severity']
 
 
@@ -94,6 +121,39 @@ def conflict_rows(doc: dict) -> pd.DataFrame:
     return point_in_time(days + pd.Timedelta(days=1), days, pd.DataFrame({'value': s.to_numpy()}))
 
 
+def news_kind(title: str) -> str:
+    for k, rx in _KIND_RE:
+        if rx.search(title or ''):
+            return k
+    return ''
+
+
+def news_rows(xml: str) -> pd.DataFrame:
+    """A Google News RSS answer -> [title, source, link, kind] by publication time; headlines with no crisis term
+    (the search also matches the article text) are left out, and a headline is kept once."""
+    rows, times = [], []
+    try:
+        items = ET.fromstring(xml).iter('item') if xml.strip() else []
+    except ET.ParseError:
+        raise RuntimeError('Google News answered with something other than RSS') from None
+    for it in items:
+        title = (it.findtext('title') or '').strip()
+        source = (it.findtext('source') or '').strip()
+        if source and title.endswith(' - ' + source):
+            title = title[: -len(source) - 3].strip()
+        kind = news_kind(title)
+        try:
+            when = pd.Timestamp(parsedate_to_datetime(it.findtext('pubDate') or '')).tz_convert('UTC')
+        except (TypeError, ValueError):
+            continue
+        if not kind or not title:
+            continue
+        times.append(when)
+        rows.append({'title': title, 'source': source, 'link': (it.findtext('link') or '').strip(), 'kind': kind})
+    df = pd.DataFrame(rows, index=pd.DatetimeIndex(times, name='available'), columns=NEWS_COLS).sort_index()
+    return df[~df['title'].str.lower().duplicated(keep='first')]
+
+
 class AlertsConnector(SourceConnector):
     connector_type = 'alerts'
 
@@ -109,11 +169,15 @@ class AlertsConnector(SourceConnector):
                                 description="GDELT: the day's share of world news coverage mentioning the country with "
                                             'war terms (war, airstrike, missile strike, invasion, bombing), %.',
                                 path='alerts/conflict/{country}'),
+            'news': KeySpec('frame', {'country': str}, incremental=True, default_interval=15 * 60,
+                            description='Google News crisis headlines naming the country in the title (war, unrest, '
+                                        'disaster, pandemic, financial), with source and link; every 15 minutes.',
+                            path='alerts/news/{country}'),
         }
 
     @classmethod
     def growth_per_year(cls, key: str, params: dict) -> float | None:
-        return {'disasters': 400.0, 'outbreaks': 60.0}.get(key, 365.0)
+        return {'disasters': 400.0, 'outbreaks': 60.0, 'news': 3000.0}.get(key, 365.0)
 
     def fetch(self, key: str, params: dict, since: datetime | None):
         now = datetime.now(timezone.utc)
@@ -134,6 +198,13 @@ class AlertsConnector(SourceConnector):
                 raise RuntimeError(f'GDELT refused the request: {text[:80].strip() or "empty answer"}')
             out = conflict_rows(json.loads(text))
             return out[out.index <= pd.Timestamp(now)]          # today's partial day isn't stamped yet
+        if key == 'news':
+            country = str(params['country']).replace('_', ' ')
+            q = urllib.parse.urlencode({'q': f'intitle:"{country}" ({NEWS_QUERY}) when:{"2d" if since else "7d"}',
+                                        'hl': 'en-US', 'gl': 'US', 'ceid': 'US:en'})
+            out = news_rows(_get(f'{GNEWS}?{q}', 'gnews', 60))
+            out = out[out.index <= pd.Timestamp(now)]
+            return out[out.index > pd.Timestamp(since)] if since else out
         raise KeyError(f'alerts has no key {key!r}')
 
 

@@ -107,3 +107,20 @@ def test_economies_file():
     codes = [e['code'] for e in doc['economies']]
     assert len(codes) == len(set(codes)) and 'US' in codes
     assert all(e['region'] in doc['regions'] for e in doc['economies'])
+
+
+def test_news_note_surge_and_watch_status():
+    asof = pd.Timestamp('2026-11-30 22:00', tz='UTC')
+    base = pd.date_range(asof - pd.Timedelta(days=20), periods=20, freq='D')          # one headline a day
+    burst = pd.date_range(asof - pd.Timedelta(hours=10), periods=8, freq='h')          # eight today
+    idx = base.append(burst)
+    heads = pd.DataFrame({'title': [f'h{i}' for i in range(len(idx))], 'source': 'Wire', 'link': '',
+                          'kind': 'war'}, index=idx)
+    n = CF.news_note(heads, asof)
+    assert n['signal'] == CF.BEAR and n['text'].startswith('SURGE: ') and 'war' in n['text']
+    calm = CF.news_note(heads.iloc[:20], asof)
+    assert calm['signal'] == CF.OK
+    ev = CF.evaluate({'spreads': {'10y-3m': -0.5}}, {'rating': {'text': '', 'signal': CF.OK}}, watch=True)
+    assert ev['status'] == 2.0 and ev['bear'] == 1.0
+    ev = CF.evaluate({'spreads': {'10y-3m': 1.0}}, {'news': {'text': '', 'signal': CF.BEAR}}, watch=True)
+    assert ev['status'] == -2.0

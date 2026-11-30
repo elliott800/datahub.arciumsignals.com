@@ -13,6 +13,9 @@ keys:
                                                             two calendar years (% y/y), and estimate (next_q, else this_year); one row per fetch day
   eurostat.ppi {geo}         -> DataFrame [value, period]   Eurostat industrial producer prices, total industry, y/y %
   stoxx {index}              -> DataFrame [value, period]   STOXX daily index history, e.g. V2TX (VSTOXX)
+  cbr.zcyc                   -> DataFrame [t0_25, t0_5, t0_75, t1, t2, t3, t5, t7, t10, t15, t20, t30, period]
+                                                            Bank of Russia zero-coupon government (OFZ) yield curve,
+                                                            daily, % by maturity in years; stamped 21:00 UTC of its day
 
 Point-in-time: a monthly figure is stamped when it is normally public (the month's end plus LAG for that kind), or
 the fetch time if that is earlier (it was public when read); a daily STOXX close at 18:00 UTC of its day.
@@ -20,6 +23,7 @@ the fetch time if that is earlier (it was public when read); a daily STOXX close
 from __future__ import annotations
 
 import io
+import re
 import shutil
 import subprocess
 import threading
@@ -47,7 +51,8 @@ UA = {'User-Agent': 'Mozilla/5.0 (Arcium Data Hub)'}
 LAG = {'WS_LONG_CPI': pd.Timedelta(days=45), 'WS_CBPOL': pd.Timedelta(days=1),
        'rates': pd.Timedelta(days=10), 'ppi': pd.Timedelta(days=35)}
 STOXX_CLOSE = pd.Timedelta(hours=18)
-_THROTTLE = {'bis': Throttle(1.0), 'oecd': Throttle(4.0), 'eurostat': Throttle(1.0), 'stoxx': Throttle(1.0)}
+_THROTTLE = {'bis': Throttle(1.0), 'oecd': Throttle(4.0), 'eurostat': Throttle(1.0), 'stoxx': Throttle(1.0),
+             'cbr': Throttle(2.0)}
 _EO: dict = {}                         # freq -> (monotonic time, {area: pd.Series})
 _EO_LOCK = threading.Lock()
 
@@ -62,11 +67,33 @@ def _get(url: str, vendor: str, timeout: float = 120) -> str:
             return ''
         raise RuntimeError(f'HTTP {exc.code} from {url.split("?")[0]}') from None
     except urllib.error.URLError as exc:
-        # stoxx.com leaves out its intermediate certificate; curl completes the chain from the system store
-        if vendor == 'stoxx' and 'CERTIFICATE' in str(exc.reason).upper() and shutil.which('curl'):
+        # stoxx.com leaves out its intermediate certificate and cbr.ru's chain is not in Python's store; curl
+        # completes the chain from the system store
+        if vendor in ('stoxx', 'cbr') and 'CERTIFICATE' in str(exc.reason).upper() and shutil.which('curl'):
             return subprocess.run(['curl', '-sfL', '-m', str(int(timeout)), '-A', UA['User-Agent'], url],
                                   capture_output=True, text=True, check=True).stdout
         raise RuntimeError(f'cannot reach {url.split("?")[0]}: {exc.reason}') from None
+
+
+CBR_ZCYC = ('https://www.cbr.ru/eng/hd_base/zcyc_params/?UniDbQuery.Posted=True'
+            '&UniDbQuery.From={start}&UniDbQuery.To={end}')
+CBR_TENORS = ['t0_25', 't0_5', 't0_75', 't1', 't2', 't3', 't5', 't7', 't10', 't15', 't20', 't30']
+CBR_STAMP = pd.Timedelta(hours=21)
+FIRST_YEARS = 3                       # the first run reads this many years of the curve
+
+
+def parse_cbr(html: str) -> pd.DataFrame:
+    """The Bank of Russia zero-coupon yield curve page -> tenors by day (a row: the date, then 12 yields)."""
+    rows = {}
+    for tr in re.findall(r'<tr>(.*?)</tr>', html or '', re.S):
+        cells = [re.sub(r'<[^>]+>', '', c).strip() for c in re.findall(r'<td[^>]*>(.*?)</td>', tr, re.S)]
+        if len(cells) != 13 or not re.fullmatch(r'\d\d\.\d\d\.\d{4}', cells[0]):
+            continue
+        try:
+            rows[pd.Timestamp(f'{cells[0][6:]}-{cells[0][3:5]}-{cells[0][:2]}')] = [float(c.replace(',', '.')) for c in cells[1:]]
+        except ValueError:
+            continue
+    return pd.DataFrame.from_dict(rows, orient='index', columns=CBR_TENORS).sort_index()
 
 
 def _empty() -> pd.DataFrame:
@@ -177,11 +204,14 @@ class IntlConnector(SourceConnector):
             'stoxx': KeySpec('frame', {'index': str}, incremental=False, default_interval=6 * 3600,
                              description='STOXX daily index history (V2TX = VSTOXX, the EURO STOXX 50 volatility '
                                          'index).', path='intl/stoxx/{index}'),
+            'cbr.zcyc': KeySpec('frame', {}, incremental=True, default_interval=6 * 3600,
+                                description='Bank of Russia zero-coupon OFZ yield curve, daily, % at 3 months to 30 '
+                                            'years (t0_25 ... t30).', path='intl/cbr/zcyc'),
         }
 
     @classmethod
     def growth_per_year(cls, key: str, params: dict) -> float | None:
-        return {'stoxx': 252.0, 'oecd.gdp_outlook': 365.0}.get(key, 12.0)
+        return {'stoxx': 252.0, 'oecd.gdp_outlook': 365.0, 'cbr.zcyc': 250.0}.get(key, 12.0)
 
     def fetch(self, key: str, params: dict, since: datetime | None):
         now = pd.Timestamp(datetime.now(timezone.utc))
@@ -227,6 +257,14 @@ class IntlConnector(SourceConnector):
                 raise RuntimeError(f'STOXX has no history for {index.upper()}')
             days = pd.Series(pd.to_datetime(s.index).tz_localize('UTC'))
             return point_in_time(days + STOXX_CLOSE, days, pd.DataFrame({'value': s.to_numpy()}))
+        if key == 'cbr.zcyc':
+            start = (pd.Timestamp(since) - pd.Timedelta(days=10)) if since else now - pd.Timedelta(days=FIRST_YEARS * 365)
+            df = parse_cbr(_get(CBR_ZCYC.format(start=start.strftime('%d.%m.%Y'), end=now.strftime('%d.%m.%Y')), 'cbr'))
+            if df.empty:
+                raise RuntimeError('the Bank of Russia yield curve page had no rows')
+            days = pd.Series(pd.to_datetime(df.index).tz_localize('UTC'))
+            out = point_in_time(days + CBR_STAMP, days, df.reset_index(drop=True))
+            return out[out.index <= now]
         raise KeyError(f'intl has no key {key!r}')
 
 
