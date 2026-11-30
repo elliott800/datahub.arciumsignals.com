@@ -41,7 +41,7 @@ KIND = {'EQ': 'Earthquake', 'TS': 'Tsunami'}
 LEVEL = {'Green': 1, 'Orange': 2, 'Red': 3}
 UA = {'User-Agent': 'Mozilla/5.0 (Arcium Data Hub; crisis notes)'}
 FIRST_DAYS = 365                     # the first run reads this far back (GDACS, GDELT)
-_THROTTLE = {'gdacs': Throttle(1.0), 'who': Throttle(1.0), 'gdelt': Throttle(6.0), 'gnews': Throttle(3.0)}
+_THROTTLE = {'gdacs': Throttle(1.0), 'who': Throttle(1.0), 'gdelt': Throttle(6.0), 'gnews': Throttle(5.0)}
 GNEWS = 'https://news.google.com/rss/search'
 # headline terms by kind; the first kind whose terms appear in a title is its kind (word starts, case-insensitive)
 NEWS_TERMS = {
@@ -62,6 +62,9 @@ NEWS_QUERY = ('war OR invasion OR airstrike OR missile OR shelling OR bombing OR
               '"bank run" OR "capital controls" OR downgrade OR IMF')
 _KIND_RE = [(k, re.compile(r'\b(' + '|'.join(re.escape(w) for w in ws) + ')', re.I)) for k, ws in NEWS_TERMS.items()]
 NEWS_COLS = ['title', 'source', 'link', 'kind']
+# history and retrospective pieces name wars and disasters without being news of one
+NEWS_SKIP = re.compile(r'\b(today in history|this day in history|on this day|anniversary|years ago|remembering|'
+                       r'documentary|movie|film|novel|book review|video game)\b', re.I)
 TEXT_COLS = ['kind', 'alert', 'iso3', 'country', 'name', 'severity']
 
 
@@ -146,7 +149,7 @@ def news_rows(xml: str) -> pd.DataFrame:
             when = pd.Timestamp(parsedate_to_datetime(it.findtext('pubDate') or '')).tz_convert('UTC')
         except (TypeError, ValueError):
             continue
-        if not kind or not title:
+        if not kind or not title or NEWS_SKIP.search(title):
             continue
         times.append(when)
         rows.append({'title': title, 'source': source, 'link': (it.findtext('link') or '').strip(), 'kind': kind})

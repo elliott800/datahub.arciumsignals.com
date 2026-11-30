@@ -75,3 +75,5 @@ def test_parse_cbr():
                                                   '16.97', '17.08', '17.15', '17.26']) + '</tr></table>')
     df = I.parse_cbr(html)
     assert df.index[0] == pd.Timestamp('2026-11-27') and df.iloc[0]['t10'] == 16.97 and df.iloc[0]['t0_25'] == 13.70
+    assert A.news_rows('<rss><channel><item><title>Today in History: war ends - WKTV</title><source>WKTV</source>'
+                       '<pubDate>Sun, 29 Nov 2026 12:00:00 GMT</pubDate></item></channel></rss>').empty
