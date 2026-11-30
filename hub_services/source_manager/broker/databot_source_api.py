@@ -6,6 +6,9 @@ connection: datahub (the Data Hub's own processing)
   key: filings {ticker} -> frames  filing_ticks/<ticker>/8-K, /4 and /13D: one row per filing at acceptance (tick)
   key: estimates {ticker} -> frame estimates/<ticker>: per announcement, the EPS estimate then and a month before,
                          the actual, and the next quarter's estimate as of the announcement (databot/estimates.py)
+  key: crisisflags {economy} -> frames crisis_flags/<economy>/flags and /notes: the global crisis flags (the
+                         Macro_Workbook Flags sheet) for one economy, one row per weekday over the last two years,
+                         each from what was public that day (databot/crisis_flags.py, economies in economies.json)
 
 Reads, for one stock: its EDGAR financials (sec_edgar facts), its daily closes (Webull, else Yahoo), the market's
 daily closes (SPY) and the 10-year Treasury yield (FRED DGS10). Writes the reference series hub_services/
@@ -14,12 +17,15 @@ E/P, P/B, EV, beta, CAPM, WACC and the DCF value with its range. Each row is sta
 """
 from __future__ import annotations
 
-from datetime import datetime
+import json
+import os
+import re
+from datetime import datetime, timezone
 
 import pandas as pd
 
 from hub_services.source_manager.broker.base import KeySpec, SourceConnector
-from hub_services.source_manager.databot import estimates, filing_ticks, stats
+from hub_services.source_manager.databot import crisis_flags, estimates, filing_ticks, stats
 
 CLOSE_UTC = pd.Timedelta(hours=21)        # a daily bar's close is known after 4 pm New York
 PRICE_HOOKS = ('webull_stocks.stocks.candles.D.{t}', 'webull_stocks.etfs.candles.D.{t}',
@@ -29,6 +35,13 @@ RF_HOOK = 'fred.series.DGS10'
 FILINGS_HOOK = 'sec_edgar.filings.{t}'
 EARNINGS_HOOK = 'yahoo.stocks.earnings.{t}'
 MARKET = 'SPY'
+ECONOMIES_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'databot', 'economies.json')
+FLAG_DAYS = 2 * 365                       # the flags are kept (and recomputed each run) for this many days
+FLAG_STAMP = pd.Timedelta(hours=22)       # each day's flags are taken at 22:00 UTC, after the US close
+RATING_AGENCIES = ('sp', 'moodys', 'fitch')
+PART_HOOKS = {'fred': ['fred.series.{i}'], 'putcall': ['cboe.putcall.{i}'], 'eurostat': ['intl.eurostat.ppi.{i}'],
+              'stoxx': ['intl.stoxx.{i}'], 'bis': ['intl.bis.{i}'], 'oecd': ['intl.oecd.rates.{i}'],
+              'outlook': ['intl.oecd.gdp_outlook.{i}'], 'conflict': ['alerts.conflict.{i}']}
 
 
 def _pg():
@@ -82,6 +95,78 @@ def _rf() -> pd.Series:
         if rows else pd.Series(dtype='float64')
 
 
+def _slug(s: str) -> str:
+    return re.sub(r'[^A-Za-z0-9_.+-]', '_', s)
+
+
+def economies() -> list[dict]:
+    with open(ECONOMIES_FILE, encoding='utf-8') as f:
+        return json.load(f)['economies']
+
+
+def _values(hook_id: str, field: str = 'value') -> pd.Series:
+    """A recorded numeric field by when each value became public."""
+    pg = _pg()
+    with pg.conn() as c:
+        rows = c.execute("""
+            SELECT v.ts, v.value FROM wh_series s JOIN wh_values v USING (series_id)
+            WHERE s.hook_id = %s AND s.field = %s AND v.value IS NOT NULL ORDER BY v.ts""", (hook_id, field)).fetchall()
+    if not rows:
+        return pd.Series(dtype='float64')
+    s = pd.Series([float(r['value']) for r in rows],
+                  index=pd.DatetimeIndex([pd.Timestamp(r['ts']).tz_convert('UTC') for r in rows]), dtype='float64')
+    return s[~s.index.duplicated(keep='last')]
+
+
+def _part(part: str) -> pd.Series:
+    """One recorded part as the economies table names it (fred:ID, price:SYMBOL, bis:FLOW.KEY, oecd:ISO3.MEASURE,
+    eurostat:GEO, stoxx:INDEX, outlook:ISO3, putcall:RATIO, conflict:COUNTRY)."""
+    kind, _, ident = part.partition(':')
+    if kind == 'price':
+        return _closes(_slug(ident))
+    field = 'next_q' if kind == 'outlook' else 'value'
+    for h in PART_HOOKS.get(kind, []):
+        s = _values(_slug(h.format(i=ident)), field)
+        if len(s):
+            return s
+    return pd.Series(dtype='float64')
+
+
+def _records(hook_id: str) -> pd.DataFrame:
+    """A recorded frame that holds text (stored as JSON rows), indexed by time."""
+    pg = _pg()
+    with pg.conn() as c:
+        rows = c.execute("""SELECT idx_time, data FROM wh_records WHERE hook_id = %s AND run_key = ''
+                            AND idx_time IS NOT NULL ORDER BY idx_time""", (hook_id,)).fetchall()
+    if not rows:
+        return pd.DataFrame()
+    return pd.DataFrame([r['data'] for r in rows],
+                        index=pd.DatetimeIndex([pd.Timestamp(r['idx_time']).tz_convert('UTC') for r in rows]))
+
+
+def _rating(country: str) -> dict:
+    out = {}
+    for a in RATING_AGENCIES:
+        f = next(iter(_frames(f'sovereign.rating.{a}.{country}').values()), None)
+        if f is not None and 'value' in f:
+            out[a] = f
+    return out
+
+
+def crisis_data(econ: dict) -> dict:
+    raw = {p: _part(p) for p in crisis_flags.parts_of(econ)}
+    return {'series': crisis_flags.prepare(econ, raw), 'ratings': _rating(econ['rating']) if econ.get('rating') else {},
+            'disasters': _records('alerts.disasters'), 'outbreaks': _records('alerts.outbreaks'),
+            'conflict': _part(f"conflict:{econ['rating']}") if econ.get('iso3') and econ.get('rating') else None}
+
+
+def flag_days(now: datetime) -> pd.DatetimeIndex:
+    """Weekdays of the last FLAG_DAYS whose 22:00 UTC has passed."""
+    end = pd.Timestamp(now).tz_convert('UTC')
+    days = pd.bdate_range(end.normalize() - pd.Timedelta(days=FLAG_DAYS), end.normalize(), tz='UTC') + FLAG_STAMP
+    return days[days <= end]
+
+
 def _filings(ticker: str, since: datetime | None) -> list[dict]:
     """The stock's stored 8-K, Form 4 and 13D filings (accepted after `since`)."""
     forms = [f for fs in filing_ticks.FORMS.values() for f in fs]
@@ -131,13 +216,24 @@ class DataBotConnector(SourceConnector):
             description='Per earnings announcement: the EPS estimate at the announcement and a month before, the '
                         "reported EPS, the next quarter's estimate as of the announcement, the surprise and the "
                         'revision over the month, from the recorded Yahoo earnings.',
-            path='estimates/{ticker}')}
+            path='estimates/{ticker}'),
+            'crisisflags': KeySpec(
+            output_kind='frames', params={'economy': str}, incremental=False, default_interval=6 * 3600,
+            revisable=True,
+            description='Global crisis flags for one economy (the Macro_Workbook Flags sheet): yield curve, capacity, '
+                        'index drop and rise, Sahm rule, put/call, GDP and its estimate, transport, unemployment, '
+                        'volatility, main export price, CPI and PPI, each with its bearish / bullish signal, the '
+                        'weighted counts and status; and the crisis notes (sovereign rating, earthquakes, outbreaks, '
+                        'war coverage). One row per weekday over two years, each from what was public that day.',
+            path='crisis_flags/{economy}')}
 
     @classmethod
     def growth_per_year(cls, key: str, params: dict) -> float | None:
         # rows a year for ONE stream (the storage planner applies this to each field of the hook)
         if key == 'filings':
             return 60.0
+        if key == 'crisisflags':
+            return 261.0    # one row a weekday
         if key == 'estimates':
             return 4.0      # one row per quarterly announcement     # a Form 4 field: about 60 insider filings a year (8-K fields fewer)
         return 252.0        # a daily stats field (the quarterly fields add 4)
@@ -154,6 +250,15 @@ class DataBotConnector(SourceConnector):
             if out.empty:
                 raise RuntimeError(f'no announcements with an estimate or actual for {ticker}')
             return out
+        if key == 'crisisflags':
+            code = str(params['economy']).upper()
+            econ = next((e for e in economies() if e['code'] == code), None)
+            if econ is None:
+                raise KeyError(f'no economy {code!r} in economies.json')
+            data = crisis_data(econ)
+            if not any(len(s) for s in data['series'].values()) and not data['ratings']:
+                raise RuntimeError(f'nothing recorded yet for {code}')
+            return crisis_flags.history(econ, data, flag_days(datetime.now(timezone.utc)))
         if key != 'stats':
             raise KeyError(f'databot has no key {key!r}')
         facts = _facts(ticker)

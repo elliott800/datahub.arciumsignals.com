@@ -1,0 +1,781 @@
+{
+ "_doc": "Economies of the global crisis flags (the Macro_Workbook Flags sheet). Series parts as the midend reads them: fred:ID[@yoy|ann|qoq_ann], price:SYMBOL, bis:FLOW.KEY, oecd:ISO3.MEASURE, eurostat:GEO, stoxx:INDEX, outlook:ISO3 (OECD GDP projection), putcall:RATIO; sahm \"computed\" = from unemployment. Kept the same in datahub (hub_services/source_manager/databot/economies.json) and the midend (api/economies.json).",
+ "regions": [
+  "Global",
+  "North America",
+  "South America",
+  "Asia",
+  "Europe",
+  "Commodity exporters"
+ ],
+ "economies": [
+  {
+   "code": "GLOBAL",
+   "name": "Global (ACWI)",
+   "region": "Global",
+   "etf": "ACWI",
+   "series": {},
+   "vol": {
+    "series": "price:^VIX",
+    "label": "US VIX (proxy for global)"
+   }
+  },
+  {
+   "code": "OIL",
+   "name": "Oil (WTI crude futures)",
+   "region": "Global",
+   "etf": "CL=F",
+   "series": {},
+   "vol": {
+    "series": "price:^OVX",
+    "label": "Cboe crude oil volatility (OVX)"
+   }
+  },
+  {
+   "code": "COPPER",
+   "name": "Copper (COMEX futures)",
+   "region": "Global",
+   "etf": "HG=F",
+   "series": {}
+  },
+  {
+   "code": "US",
+   "name": "United States",
+   "region": "North America",
+   "iso3": "USA",
+   "etf": "SPY",
+   "rating": "United_States",
+   "series": {
+    "gdp": "fred:A191RL1Q225SBEA",
+    "capacity": "fred:TCU",
+    "cpi": "fred:CPIAUCSL@yoy",
+    "ppi": "fred:PPIFIS@yoy",
+    "unemployment": "fred:UNRATE",
+    "policy": "fred:DPCREDIT",
+    "sahm": "fred:SAHMREALTIME",
+    "gdp_estimate": "fred:GDPNOW"
+   },
+   "spreads": {
+    "2yr − 3mo": "fred:DGS2 - fred:DGS3MO",
+    "10yr − 3mo": "fred:DGS10 - fred:DGS3MO",
+    "10yr − 2yr": "fred:T10Y2Y",
+    "20yr − 10yr": "fred:DGS20 - fred:DGS10"
+   },
+   "put_call": "putcall:equity",
+   "transport": "price:IYT",
+   "vol": {
+    "series": "price:^VIX",
+    "label": "VIX (S&P 500)"
+   },
+   "who_names": [
+    "United States of America",
+    "United States"
+   ]
+  },
+  {
+   "code": "CA",
+   "name": "Canada",
+   "region": "North America",
+   "iso3": "CAN",
+   "etf": "EWC",
+   "rating": "Canada",
+   "series": {
+    "gdp": "fred:NAEXKP01CAQ657S@ann",
+    "cpi": "bis:WS_LONG_CPI.M.CA.771",
+    "ppi": "fred:PIEAMP01CAM661N@yoy",
+    "unemployment": "fred:LRHUTTTTCAM156S",
+    "policy": "bis:WS_CBPOL.M.CA",
+    "sahm": "computed",
+    "gdp_estimate": "outlook:CAN"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:CAN.IRLT - oecd:CAN.IR3TIB"
+   },
+   "vol": {
+    "series": "price:^VIX",
+    "label": "US VIX (proxy)"
+   },
+   "export": {
+    "series": "price:CL=F",
+    "label": "WTI crude oil",
+    "side": "exporter"
+   }
+  },
+  {
+   "code": "MX",
+   "name": "Mexico",
+   "region": "North America",
+   "iso3": "MEX",
+   "etf": "EWW",
+   "rating": "Mexico",
+   "series": {
+    "gdp": "fred:NAEXKP01MXQ657S@ann",
+    "capacity": "fred:BSCURT02MXM160S",
+    "cpi": "bis:WS_LONG_CPI.M.MX.771",
+    "unemployment": "fred:LRHUTTTTMXM156S",
+    "policy": "bis:WS_CBPOL.M.MX",
+    "sahm": "computed",
+    "gdp_estimate": "outlook:MEX"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:MEX.IRLT - oecd:MEX.IR3TIB"
+   },
+   "vol": {
+    "series": "fred:VXEEMCLS",
+    "label": "Cboe emerging markets ETF volatility (proxy)"
+   },
+   "export": {
+    "series": "price:CL=F",
+    "label": "WTI crude oil",
+    "side": "exporter"
+   }
+  },
+  {
+   "code": "BR",
+   "name": "Brazil",
+   "region": "South America",
+   "iso3": "BRA",
+   "etf": "EWZ",
+   "rating": "Brazil",
+   "series": {
+    "gdp": "fred:NAEXKP01BRQ657S@ann",
+    "capacity": "fred:BSCURT02BRM160S",
+    "cpi": "bis:WS_LONG_CPI.M.BR.771",
+    "unemployment": "fred:LRUNTTTTBRM156S",
+    "policy": "bis:WS_CBPOL.M.BR",
+    "sahm": "computed",
+    "gdp_estimate": "outlook:BRA"
+   },
+   "vol": {
+    "series": "fred:VXEWZCLS",
+    "label": "Cboe Brazil ETF volatility (EWZ)"
+   },
+   "export": {
+    "series": "price:TIO=F",
+    "label": "Iron ore (SGX)",
+    "side": "exporter"
+   }
+  },
+  {
+   "code": "CL",
+   "name": "Chile",
+   "region": "South America",
+   "iso3": "CHL",
+   "etf": "ECH",
+   "rating": "Chile",
+   "series": {
+    "gdp": "fred:NAEXKP01CLQ657S@ann",
+    "capacity": "fred:BSCURT02CLM160S",
+    "cpi": "bis:WS_LONG_CPI.M.CL.771",
+    "ppi": "fred:PIEAMP01CLM661N@yoy",
+    "unemployment": "fred:LRHUTTTTCLM156S",
+    "policy": "bis:WS_CBPOL.M.CL",
+    "sahm": "computed",
+    "gdp_estimate": "outlook:CHL"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:CHL.IRLT - oecd:CHL.IR3TIB"
+   },
+   "vol": {
+    "series": "fred:VXEEMCLS",
+    "label": "Cboe emerging markets ETF volatility (proxy)"
+   },
+   "export": {
+    "series": "price:HG=F",
+    "label": "Copper",
+    "side": "exporter"
+   }
+  },
+  {
+   "code": "AR",
+   "name": "Argentina",
+   "region": "South America",
+   "iso3": "ARG",
+   "etf": "ARGT",
+   "rating": "Argentina",
+   "series": {
+    "gdp": "fred:NGDPRSAXDCARQ@qoq_ann",
+    "cpi": "bis:WS_LONG_CPI.M.AR.771",
+    "policy": "bis:WS_CBPOL.M.AR",
+    "gdp_estimate": "outlook:ARG"
+   },
+   "vol": {
+    "series": "fred:VXEEMCLS",
+    "label": "Cboe emerging markets ETF volatility (proxy)"
+   }
+  },
+  {
+   "code": "CO",
+   "name": "Colombia",
+   "region": "South America",
+   "iso3": "COL",
+   "etf": null,
+   "rating": "Colombia",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.CO.771",
+    "policy": "bis:WS_CBPOL.M.CO",
+    "gdp_estimate": "outlook:COL"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:COL.IRLT - oecd:COL.IR3TIB"
+   },
+   "vol": {
+    "series": "fred:VXEEMCLS",
+    "label": "Cboe emerging markets ETF volatility (proxy)"
+   }
+  },
+  {
+   "code": "CN",
+   "name": "China",
+   "region": "Asia",
+   "iso3": "CHN",
+   "etf": "MCHI",
+   "rating": "China",
+   "series": {
+    "capacity": "fred:BSCURT02CNQ160S",
+    "cpi": "bis:WS_LONG_CPI.M.CN.771",
+    "policy": "bis:WS_CBPOL.M.CN",
+    "gdp_estimate": "outlook:CHN"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:CHN.IRLT - oecd:CHN.IR3TIB"
+   },
+   "vol": {
+    "series": "fred:VXFXICLS",
+    "label": "Cboe China ETF volatility (FXI)"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "importer"
+   },
+   "who_names": [
+    "China"
+   ]
+  },
+  {
+   "code": "JP",
+   "name": "Japan",
+   "region": "Asia",
+   "iso3": "JPN",
+   "etf": "EWJ",
+   "rating": "Japan",
+   "series": {
+    "gdp": "fred:NAEXKP01JPQ657S@ann",
+    "capacity": "fred:BSCURT02JPQ160S",
+    "cpi": "bis:WS_LONG_CPI.M.JP.771",
+    "ppi": "fred:PITGCG01JPM661N@yoy",
+    "unemployment": "fred:LRHUTTTTJPM156S",
+    "policy": "bis:WS_CBPOL.M.JP",
+    "sahm": "computed",
+    "gdp_estimate": "outlook:JPN"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:JPN.IRLT - oecd:JPN.IR3TIB"
+   },
+   "vol": {
+    "series": "price:^NKVI.OS",
+    "label": "Nikkei Volatility Index"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "importer"
+   }
+  },
+  {
+   "code": "IN",
+   "name": "India",
+   "region": "Asia",
+   "iso3": "IND",
+   "etf": "INDA",
+   "rating": "India",
+   "series": {
+    "gdp": "fred:NAEXKP01INQ657S@ann",
+    "capacity": "fred:BSCURT02INQ160S",
+    "cpi": "bis:WS_LONG_CPI.M.IN.771",
+    "policy": "bis:WS_CBPOL.M.IN",
+    "gdp_estimate": "outlook:IND"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:IND.IRLT - oecd:IND.IR3TIB"
+   },
+   "vol": {
+    "series": "price:^INDIAVIX",
+    "label": "India VIX (Nifty)"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "importer"
+   }
+  },
+  {
+   "code": "KR",
+   "name": "South Korea",
+   "region": "Asia",
+   "iso3": "KOR",
+   "etf": "EWY",
+   "rating": "South_Korea",
+   "series": {
+    "gdp": "fred:NAEXKP01KRQ657S@ann",
+    "capacity": "fred:BSCURT02KRM160S",
+    "cpi": "bis:WS_LONG_CPI.M.KR.771",
+    "unemployment": "fred:LRHUTTTTKRM156S",
+    "policy": "bis:WS_CBPOL.M.KR",
+    "sahm": "computed",
+    "gdp_estimate": "outlook:KOR"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:KOR.IRLT - oecd:KOR.IR3TIB"
+   },
+   "vol": {
+    "series": "fred:VXEEMCLS",
+    "label": "Cboe emerging markets ETF volatility (proxy)"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "importer"
+   },
+   "who_names": [
+    "Republic of Korea"
+   ]
+  },
+  {
+   "code": "TW",
+   "name": "Taiwan",
+   "region": "Asia",
+   "iso3": "TWN",
+   "etf": "EWT",
+   "rating": "Taiwan",
+   "series": {
+    "gdp_estimate": "outlook:TWN"
+   },
+   "vol": {
+    "series": "fred:VXEEMCLS",
+    "label": "Cboe emerging markets ETF volatility (proxy)"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "importer"
+   },
+   "who_names": [
+    "Taiwan"
+   ]
+  },
+  {
+   "code": "DE",
+   "name": "Germany",
+   "region": "Europe",
+   "iso3": "DEU",
+   "etf": "EWG",
+   "rating": "Germany",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.DE.771",
+    "ppi": "eurostat:DE",
+    "policy": "bis:WS_CBPOL.M.XM",
+    "gdp_estimate": "outlook:DEU"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:DEU.IRLT - oecd:DEU.IR3TIB"
+   },
+   "vol": {
+    "series": "stoxx:V2TX",
+    "label": "VSTOXX (EURO STOXX 50 volatility)"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "importer"
+   }
+  },
+  {
+   "code": "GB",
+   "name": "United Kingdom",
+   "region": "Europe",
+   "iso3": "GBR",
+   "etf": "EWU",
+   "rating": "United_Kingdom",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.GB.771",
+    "policy": "bis:WS_CBPOL.M.GB",
+    "gdp_estimate": "outlook:GBR"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:GBR.IRLT - oecd:GBR.IR3TIB"
+   },
+   "vol": {
+    "series": "stoxx:V2TX",
+    "label": "VSTOXX (proxy; no free FTSE volatility history)"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "importer"
+   },
+   "who_names": [
+    "United Kingdom"
+   ]
+  },
+  {
+   "code": "FR",
+   "name": "France",
+   "region": "Europe",
+   "iso3": "FRA",
+   "etf": "EWQ",
+   "rating": "France",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.FR.771",
+    "ppi": "eurostat:FR",
+    "policy": "bis:WS_CBPOL.M.XM",
+    "gdp_estimate": "outlook:FRA"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:FRA.IRLT - oecd:FRA.IR3TIB"
+   },
+   "vol": {
+    "series": "stoxx:V2TX",
+    "label": "VSTOXX (EURO STOXX 50 volatility)"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "importer"
+   }
+  },
+  {
+   "code": "IT",
+   "name": "Italy",
+   "region": "Europe",
+   "iso3": "ITA",
+   "etf": "EWI",
+   "rating": "Italy",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.IT.771",
+    "ppi": "eurostat:IT",
+    "policy": "bis:WS_CBPOL.M.XM",
+    "gdp_estimate": "outlook:ITA"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:ITA.IRLT - oecd:ITA.IR3TIB"
+   },
+   "vol": {
+    "series": "stoxx:V2TX",
+    "label": "VSTOXX (EURO STOXX 50 volatility)"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "importer"
+   }
+  },
+  {
+   "code": "ES",
+   "name": "Spain",
+   "region": "Europe",
+   "iso3": "ESP",
+   "etf": "EWP",
+   "rating": "Spain",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.ES.771",
+    "ppi": "eurostat:ES",
+    "policy": "bis:WS_CBPOL.M.XM",
+    "gdp_estimate": "outlook:ESP"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:ESP.IRLT - oecd:ESP.IR3TIB"
+   },
+   "vol": {
+    "series": "stoxx:V2TX",
+    "label": "VSTOXX (EURO STOXX 50 volatility)"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "importer"
+   }
+  },
+  {
+   "code": "SA",
+   "name": "Saudi Arabia",
+   "region": "Commodity exporters",
+   "iso3": "SAU",
+   "etf": "KSA",
+   "rating": "Saudi_Arabia",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.SA.771",
+    "policy": "bis:WS_CBPOL.M.SA",
+    "gdp_estimate": "outlook:SAU"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "exporter"
+   }
+  },
+  {
+   "code": "AE",
+   "name": "United Arab Emirates",
+   "region": "Commodity exporters",
+   "iso3": "ARE",
+   "etf": "UAE",
+   "rating": "United_Arab_Emirates",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.AE.771",
+    "gdp_estimate": "outlook:ARE"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "exporter"
+   },
+   "who_names": [
+    "United Arab Emirates"
+   ]
+  },
+  {
+   "code": "QA",
+   "name": "Qatar",
+   "region": "Commodity exporters",
+   "iso3": "QAT",
+   "etf": "QAT",
+   "rating": "Qatar",
+   "series": {
+    "gdp_estimate": "outlook:QAT"
+   },
+   "export": {
+    "series": "price:NG=F",
+    "label": "Natural gas (US Henry Hub; no free LNG price)",
+    "side": "exporter"
+   }
+  },
+  {
+   "code": "KW",
+   "name": "Kuwait",
+   "region": "Commodity exporters",
+   "iso3": "KWT",
+   "etf": "KWT",
+   "rating": "Kuwait",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.KW.771",
+    "policy": "bis:WS_CBPOL.M.KW",
+    "gdp_estimate": "outlook:KWT"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "exporter"
+   }
+  },
+  {
+   "code": "IR",
+   "name": "Iran",
+   "region": "Commodity exporters",
+   "iso3": "IRN",
+   "etf": null,
+   "rating": "Iran",
+   "series": {
+    "gdp_estimate": "outlook:IRN"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "exporter"
+   },
+   "who_names": [
+    "Iran"
+   ]
+  },
+  {
+   "code": "IQ",
+   "name": "Iraq",
+   "region": "Commodity exporters",
+   "iso3": "IRQ",
+   "etf": null,
+   "rating": "Iraq",
+   "series": {
+    "gdp_estimate": "outlook:IRQ"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "exporter"
+   }
+  },
+  {
+   "code": "RU",
+   "name": "Russia",
+   "region": "Commodity exporters",
+   "iso3": "RUS",
+   "etf": null,
+   "rating": "Russia",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.RU.771",
+    "policy": "bis:WS_CBPOL.M.RU",
+    "gdp_estimate": "outlook:RUS"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:RUS.IRLT - oecd:RUS.IR3TIB"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "exporter"
+   },
+   "who_names": [
+    "Russian Federation",
+    "Russia"
+   ]
+  },
+  {
+   "code": "NO",
+   "name": "Norway",
+   "region": "Commodity exporters",
+   "iso3": "NOR",
+   "etf": "NORW",
+   "rating": "Norway",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.NO.771",
+    "policy": "bis:WS_CBPOL.M.NO",
+    "gdp_estimate": "outlook:NOR"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:NOR.IRLT - oecd:NOR.IR3TIB"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "exporter"
+   }
+  },
+  {
+   "code": "AU",
+   "name": "Australia",
+   "region": "Commodity exporters",
+   "iso3": "AUS",
+   "etf": "EWA",
+   "rating": "Australia",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.AU.771",
+    "policy": "bis:WS_CBPOL.M.AU",
+    "gdp_estimate": "outlook:AUS"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:AUS.IRLT - oecd:AUS.IR3TIB"
+   },
+   "export": {
+    "series": "price:TIO=F",
+    "label": "Iron ore (SGX)",
+    "side": "exporter"
+   }
+  },
+  {
+   "code": "ZA",
+   "name": "South Africa",
+   "region": "Commodity exporters",
+   "iso3": "ZAF",
+   "etf": "EZA",
+   "rating": "South_Africa",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.ZA.771",
+    "policy": "bis:WS_CBPOL.M.ZA",
+    "gdp_estimate": "outlook:ZAF"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:ZAF.IRLT - oecd:ZAF.IR3TIB"
+   },
+   "export": {
+    "series": "price:PL=F",
+    "label": "Platinum",
+    "side": "exporter"
+   }
+  },
+  {
+   "code": "NG",
+   "name": "Nigeria",
+   "region": "Commodity exporters",
+   "iso3": "NGA",
+   "etf": null,
+   "rating": "Nigeria",
+   "series": {
+    "gdp_estimate": "outlook:NGA"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "exporter"
+   }
+  },
+  {
+   "code": "VE",
+   "name": "Venezuela",
+   "region": "Commodity exporters",
+   "iso3": "VEN",
+   "etf": null,
+   "rating": "Venezuela",
+   "series": {
+    "gdp_estimate": "outlook:VEN"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "exporter"
+   },
+   "who_names": [
+    "Venezuela"
+   ]
+  },
+  {
+   "code": "KZ",
+   "name": "Kazakhstan",
+   "region": "Commodity exporters",
+   "iso3": "KAZ",
+   "etf": null,
+   "rating": "Kazakhstan",
+   "series": {
+    "gdp_estimate": "outlook:KAZ"
+   },
+   "export": {
+    "series": "price:BZ=F",
+    "label": "Brent crude oil",
+    "side": "exporter"
+   }
+  },
+  {
+   "code": "ID",
+   "name": "Indonesia",
+   "region": "Commodity exporters",
+   "iso3": "IDN",
+   "etf": "EIDO",
+   "rating": "Indonesia",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.ID.771",
+    "policy": "bis:WS_CBPOL.M.ID",
+    "gdp_estimate": "outlook:IDN"
+   },
+   "spreads": {
+    "10yr − 3mo": "oecd:IDN.IRLT - oecd:IDN.IR3TIB"
+   }
+  },
+  {
+   "code": "PE",
+   "name": "Peru",
+   "region": "Commodity exporters",
+   "iso3": "PER",
+   "etf": "EPU",
+   "rating": "Peru",
+   "series": {
+    "cpi": "bis:WS_LONG_CPI.M.PE.771",
+    "policy": "bis:WS_CBPOL.M.PE",
+    "gdp_estimate": "outlook:PER"
+   },
+   "export": {
+    "series": "price:HG=F",
+    "label": "Copper",
+    "side": "exporter"
+   }
+  }
+ ]
+}
