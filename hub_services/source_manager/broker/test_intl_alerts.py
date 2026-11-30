@@ -26,7 +26,8 @@ def test_outlook_row():
     q = pd.Series([1.0, 1.5, 2.0], index=pd.to_datetime(['2026-07-01', '2026-10-01', '2027-01-01']))
     a = pd.Series([0.7, 1.1], index=pd.to_datetime(['2026-01-01', '2027-01-01']))
     r = I.outlook_row(q, a, pd.Timestamp('2026-11-30'))
-    assert r == {'next_q': 1.5, 'this_year': 0.7, 'next_year': 1.1}
+    assert r == {'next_q': 1.5, 'this_year': 0.7, 'next_year': 1.1, 'estimate': 1.5}
+    assert I.outlook_row(pd.Series(dtype='float64'), a, pd.Timestamp('2026-11-30'))['estimate'] == 0.7
 
 
 def test_eurostat_and_stoxx():

@@ -7,10 +7,10 @@ keys:
   oecd.rates {area, measure} -> DataFrame [value, period]   OECD Financial market data, monthly % p.a.:
                                                             measure IRLT (10-year government bond) or IR3TIB (3-month)
                                                             for an ISO3 area (CAN, DEU ...)
-  oecd.gdp_outlook {area}    -> DataFrame [next_q, this_year, next_year]  OECD Economic Outlook real GDP growth
+  oecd.gdp_outlook {area}    -> DataFrame [next_q, this_year, next_year, estimate]  OECD Economic Outlook real GDP growth
                                                             projections as published on the day of the fetch: the
                                                             first quarter after the latest (annualized q/q %) and the
-                                                            two calendar years (% y/y); one row per fetch day
+                                                            two calendar years (% y/y), and estimate (next_q, else this_year); one row per fetch day
   eurostat.ppi {geo}         -> DataFrame [value, period]   Eurostat industrial producer prices, total industry, y/y %
   stoxx {index}              -> DataFrame [value, period]   STOXX daily index history, e.g. V2TX (VSTOXX)
 
@@ -22,6 +22,8 @@ from __future__ import annotations
 import io
 import shutil
 import subprocess
+import threading
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -35,7 +37,8 @@ BIS_URL = 'https://stats.bis.org/api/v2/data/dataflow/BIS/{flow}/1.0/{key}?forma
 OECD_RATES = ('https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_FINMARK,4.0/'
               '{area}.M.{measure}......?startPeriod=1990-01&format=csv')
 OECD_EO = ('https://sdmx.oecd.org/public/rest/data/OECD.ECO.MAD,DSD_EO@DF_EO,/'
-           '{area}.GDPV_ANNPCT.{freq}?startPeriod={start}&format=csv')
+           '.GDPV_ANNPCT.{freq}?startPeriod={start}&format=csv')       # every area in one download
+EO_KEEP = 12 * 3600                    # the Economic Outlook downloads are shared by every area for this long
 EUROSTAT = ('https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/sts_inpp_m'
             '?geo={geo}&nace_r2=B-E36&s_adj=NSA&unit=PCH_SM&indic_bt=PRC_PRR&format=JSON&lang=EN')
 STOXX = 'https://www.stoxx.com/document/Indices/Current/HistoricalData/h_{index}.txt'
@@ -45,6 +48,8 @@ LAG = {'WS_LONG_CPI': pd.Timedelta(days=45), 'WS_CBPOL': pd.Timedelta(days=1),
        'rates': pd.Timedelta(days=10), 'ppi': pd.Timedelta(days=35)}
 STOXX_CLOSE = pd.Timedelta(hours=18)
 _THROTTLE = {'bis': Throttle(1.0), 'oecd': Throttle(4.0), 'eurostat': Throttle(1.0), 'stoxx': Throttle(1.0)}
+_EO: dict = {}                         # freq -> (monotonic time, {area: pd.Series})
+_EO_LOCK = threading.Lock()
 
 
 def _get(url: str, vendor: str, timeout: float = 120) -> str:
@@ -112,15 +117,40 @@ def parse_stoxx(text: str) -> pd.Series:
     return s[s.index.notna()].dropna().sort_index()
 
 
+def parse_eo(text: str) -> dict[str, pd.Series]:
+    """An Economic Outlook CSV of every area -> {ISO3 area: series by period start}."""
+    if not text.strip():
+        return {}
+    df = pd.read_csv(io.StringIO(text))
+    if 'REF_AREA' not in df:
+        return {}
+    return {str(a): parse_sdmx_csv(g.to_csv(index=False)) for a, g in df.groupby('REF_AREA')}
+
+
+def _eo(freq: str, start: str) -> dict[str, pd.Series]:
+    with _EO_LOCK:
+        hit = _EO.get(freq)
+        if hit and time.monotonic() - hit[0] < EO_KEEP:
+            return hit[1]
+        got = parse_eo(_get(OECD_EO.format(freq=freq, start=start), 'oecd', 240))
+        if not got:
+            raise RuntimeError(f'the OECD Economic Outlook download ({freq}) was empty')
+        _EO[freq] = (time.monotonic(), got)
+        return got
+
+
 def outlook_row(q: pd.Series, a: pd.Series, today: pd.Timestamp) -> dict:
     """The Economic Outlook's projections as of today: the first projected quarter that hasn't ended
     (q indexed by quarter start), and this and next calendar year."""
     qcur = pd.Timestamp(today.year, 3 * ((today.month - 1) // 3) + 1, 1)
-    nq = q[q.index >= qcur]
+    nq = q[q.index >= qcur] if len(q) else q
     by_year = {i.year: v for i, v in a.items()}
-    return {'next_q': float(nq.iloc[0]) if len(nq) else float('nan'),
-            'this_year': float(by_year.get(today.year, float('nan'))),
-            'next_year': float(by_year.get(today.year + 1, float('nan')))}
+    row = {'next_q': float(nq.iloc[0]) if len(nq) else float('nan'),
+           'this_year': float(by_year.get(today.year, float('nan'))),
+           'next_year': float(by_year.get(today.year + 1, float('nan')))}
+    # the estimate the flags compare with the latest actual: the next quarter, else this year (annual-only economies)
+    row['estimate'] = row['next_q'] if row['next_q'] == row['next_q'] else row['this_year']
+    return row
 
 
 class IntlConnector(SourceConnector):
@@ -172,13 +202,13 @@ class IntlConnector(SourceConnector):
         if key == 'oecd.gdp_outlook':
             area = str(params['area']).upper()
             start = now.year - 1
-            q = parse_sdmx_csv(_get(OECD_EO.format(area=area, freq='Q', start=f'{start}-Q1'), 'oecd'))
-            a = parse_sdmx_csv(_get(OECD_EO.format(area=area, freq='A', start=str(start)), 'oecd'))
+            q = _eo('Q', f'{start}-Q1').get(area, pd.Series(dtype='float64'))
+            a = _eo('A', str(start)).get(area, pd.Series(dtype='float64'))
             if q.empty and a.empty:
                 raise RuntimeError(f'the OECD Economic Outlook has no GDP projection for {area}')
             day = now.normalize()
             if since is not None and pd.Timestamp(since).tz_convert('UTC').normalize() >= day:
-                return pd.DataFrame(columns=['next_q', 'this_year', 'next_year'],
+                return pd.DataFrame(columns=['next_q', 'this_year', 'next_year', 'estimate'],
                                     index=pd.DatetimeIndex([], tz='UTC', name='available'), dtype='float64')
             row = outlook_row(q, a, now.tz_localize(None))
             return pd.DataFrame([row], index=pd.DatetimeIndex([now], name='available')).astype('float64')

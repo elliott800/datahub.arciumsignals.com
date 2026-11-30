@@ -124,7 +124,7 @@ def _part(part: str) -> pd.Series:
     kind, _, ident = part.partition(':')
     if kind == 'price':
         return _closes(_slug(ident))
-    field = 'next_q' if kind == 'outlook' else 'value'
+    field = 'estimate' if kind == 'outlook' else 'value'
     for h in PART_HOOKS.get(kind, []):
         s = _values(_slug(h.format(i=ident)), field)
         if len(s):
