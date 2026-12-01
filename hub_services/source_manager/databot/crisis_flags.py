@@ -30,7 +30,7 @@ News: the last 24 hours; a surge of 5 or more, at least 3x the 30-day daily aver
 Monitor-only economies ("watch": true, too little published data for the checks): only the yield curve and the crisis
 notes are kept; status is Crisis warning when a crisis note flags, else Monitoring.
 Counts are weighted (GDP growth and the GDP estimate count double). Status: Crisis warning when bearish flags are over
-75% of the flags or any crisis news flags; else Bullish / Neutral / Watch on Net = (bullish - bearish) / flags
+75% of the flags or any crisis note flags while active (an article of its kind in the last 48 hours); else Bullish / Neutral / Watch on Net = (bullish - bearish) / flags
 against +-20%. A figure older than its staleness limit raises nothing (n/a).
 """
 from __future__ import annotations
@@ -45,7 +45,7 @@ CFG = dict(pct_high=0.70, pct_low=0.30, pct_min_obs=30, yield_curve_below=0.0, s
            putcall_bullish_above=1.20, putcall_bearish_below=0.66, transport_move=0.05, capacity_low=75.0, capacity_high=90.0,
            window=21, putcall_days=1,   # put/call: the latest daily ratio (what its chart ends on)
            conflict_spike_ratio=3.0, conflict_min_share=0.3, conflict_sustained_share=0.5,
-           disaster_levels=(2, 3), notes_days=30, news_min=5, news_spike=3.0, news_base_days=7, crisis_bear_pct=0.75, neutral_band=0.20,
+           disaster_levels=(2, 3), notes_days=30, active_hours=48, news_min=5, news_spike=3.0, news_base_days=7, crisis_bear_pct=0.75, neutral_band=0.20,
            weights={'gdp_growth': 2, 'gdp_estimate': 2})
 # key, sheet column, unit (pp = points as published, pct = fraction, x = ratio, pctile = 0..1)
 CHECKS = [('yield_curve', 'Curve', 'pp'), ('gdp_growth', 'GDP', 'pp'), ('gdp_estimate', 'Estimate', 'pp'),
@@ -335,12 +335,15 @@ def evaluate(inp: dict, notes: dict | None = None, cfg=CFG, watch: bool = False,
         sig[k] = _sig(x, bear=classic or (hi and d < 0) or (lo and d > 0), bull=(hi and d > 0) or (lo and d < 0))
     notes = notes or {}
     w = f.get('weights', {})
-    items = list(sig.items()) + [(k, n.get('signal', OK)) for k, n in notes.items()]
+    # an inactive crisis note (no article of its kind in 48 hours) counts for nothing; the sovereign rating still counts
+    # as a factor, it only cannot raise Crisis warning without a financial article
+    items = list(sig.items()) + [(k, n.get('signal', OK)) for k, n in notes.items() if n.get('active', True) or k == 'rating']
     bear = float(sum(w.get(k, 1) for k, s in items if s == BEAR))
     bull = float(sum(w.get(k, 1) for k, s in items if s == BULL))
     total = bull + bear
     net = (bull - bear) / total if total else math.nan
-    news = any(n.get('signal') == BEAR for n in notes.values())
+    # a crisis note raises Crisis warning only while it is active: a matching article in the last 48 hours
+    news = any(n.get('signal') == BEAR and n.get('active', True) for n in notes.values())
     if watch:
         status = -2.0 if news else 2.0
     elif news or (total and bear / total > f['crisis_bear_pct']):
@@ -350,6 +353,27 @@ def evaluate(inp: dict, notes: dict | None = None, cfg=CFG, watch: bool = False,
     else:
         status = 1.0 if net > 0 else -1.0
     return {'values': val, 'signals': sig, 'pctiles': pct, 'bear': bear, 'bull': bull, 'net': net, 'status': status}
+
+
+# each crisis note and the kind of article that makes it active (the crisis news columns: Disaster, War, Pandemic,
+# Financial); the headline surge note is articles itself
+CRISIS_KIND = {'quake': 'disaster', 'conflict': 'war', 'outbreak': 'pandemic', 'rating': 'financial'}
+
+
+def has_article(heads: pd.DataFrame | None, notices: pd.DataFrame | None, econ: dict, kind: str, asof: pd.Timestamp,
+                cfg=CFG) -> bool:
+    """Whether the economy has an article of this kind in the last `active_hours` (48): its crisis headlines, and for
+    pandemic a WHO outbreak notice naming it (pure)."""
+    lo = asof - pd.Timedelta(hours=cfg['active_hours'])
+    if heads is not None and not heads.empty and 'kind' in heads:
+        h = heads[(heads.index > lo) & (heads.index <= asof)]
+        if (h['kind'].astype(str) == kind).any():
+            return True
+    if kind == 'pandemic' and notices is not None and not notices.empty and 'title' in notices:
+        names = [n.lower() for n in (econ.get('who_names') or [econ.get('name', '')]) if n]
+        w = notices[(notices.index > lo) & (notices.index <= asof)]
+        return bool(w['title'].astype(str).str.lower().apply(lambda t: any(n in t for n in names)).any())
+    return False
 
 
 def flags_on(econ: dict, data: dict, asof: pd.Timestamp, cfg=CFG) -> tuple[dict, dict]:
@@ -381,6 +405,8 @@ def flags_on(econ: dict, data: dict, asof: pd.Timestamp, cfg=CFG) -> tuple[dict,
              'outbreak': outbreak_note(data.get('outbreaks'), econ.get('who_names') or ([econ['name']] if econ.get('iso3') else []), asof, cfg),
              'conflict': conflict_note(data.get('conflict'), asof, cfg),
              'news': news_note(data.get('news'), asof, cfg)}
+    for k, kind in CRISIS_KIND.items():
+        notes[k]['active'] = has_article(data.get('news'), data.get('outbreaks'), econ, kind, asof, cfg)
     ev = evaluate(inp, notes, cfg, watch, pct)
     row = {}
     for k, _, _ in CHECKS:

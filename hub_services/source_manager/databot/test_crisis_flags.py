@@ -140,3 +140,21 @@ def test_news_note_surge_and_watch_status():
     assert ev['status'] == 2.0 and ev['bear'] == 1.0
     ev = CF.evaluate({'spreads': {'10y-3m': 1.0}}, {'news': {'text': '', 'signal': CF.BEAR}}, watch=True)
     assert ev['status'] == -2.0
+
+
+def test_a_crisis_note_is_active_only_with_an_article_in_48_hours():
+    import pandas as pd
+    from hub_services.source_manager.databot import crisis_flags as CF
+    asof = pd.Timestamp('2026-12-01 22:00', tz='UTC')
+    heads = pd.DataFrame({'kind': ['war', 'pandemic'], 'title': ['a', 'b']},
+                         index=pd.DatetimeIndex([asof - pd.Timedelta(hours=5), asof - pd.Timedelta(days=4)]))
+    notices = pd.DataFrame({'title': ['Influenza A(H5N1) - United States of America']},
+                           index=pd.DatetimeIndex([asof - pd.Timedelta(days=7)]))
+    us = {'name': 'United States', 'who_names': ['United States of America']}
+    assert CF.has_article(heads, notices, us, 'war', asof)
+    assert not CF.has_article(heads, notices, us, 'pandemic', asof)          # its article and notice are too old
+    assert CF.has_article(heads, notices.set_axis([asof - pd.Timedelta(hours=3)]), us, 'pandemic', asof)
+    notes = {'outbreak': {'signal': CF.BEAR, 'active': False}}
+    assert CF.evaluate({}, notes)['status'] != -2.0
+    notes['outbreak']['active'] = True
+    assert CF.evaluate({}, notes)['status'] == -2.0
