@@ -45,14 +45,18 @@ _THROTTLE = {'gdacs': Throttle(1.0), 'who': Throttle(1.0), 'gdelt': Throttle(6.0
 GNEWS = 'https://news.google.com/rss/search'
 # headline terms by kind; the first kind whose terms appear in a title is its kind (word starts, case-insensitive)
 NEWS_TERMS = {
-    'war': ['war', 'invasion', 'invade', 'airstrike', 'air strike', 'missile', 'drone strike', 'shelling', 'bombing',
-            'troops', 'offensive', 'ceasefire', 'military strike', 'warship'],
+    # war comes first: any headline with a war term is war news, whatever else it names (sanctions too)
+    'war': ['war', 'invasion', 'invade', 'airstrike', 'air strike', 'missile', 'drone strike', 'drone attack', 'shelling',
+            'bombing', 'troops', 'offensive', 'ceasefire', 'cease-fire', 'military', 'warship', 'attack', 'clashes',
+            'fighting', 'artillery', 'rocket', 'soldier', 'army', 'navy', 'naval', 'militant', 'rebels', 'frontline',
+            'front line', 'battle', 'combat', 'houthi', 'hamas', 'hezbollah', 'nato', 'nuclear', 'weapons', 'sanction',
+            'armed conflict', 'hostage'],
     'unrest': ['coup', 'martial law', 'riot', 'insurgen', 'terror', 'assassinat', 'state of emergency', 'mass protest'],
     'disaster': ['earthquake', 'tsunami', 'flood', 'hurricane', 'cyclone', 'typhoon', 'wildfire', 'volcan',
                  'eruption', 'landslide', 'drought'],
     'pandemic': ['outbreak', 'epidemic', 'pandemic', 'cholera', 'ebola', 'mpox', 'bird flu', 'measles', 'virus'],
-    'financial': ['default', 'sanction', 'devaluation', 'debt crisis', 'bailout', 'bank run', 'capital controls',
-                  'downgrade', 'imf'],
+    'financial': ['default', 'devaluation', 'debt crisis', 'bailout', 'bank run', 'capital controls', 'downgrade',
+                  'imf'],
 }
 NEWS_QUERY = ('war OR invasion OR airstrike OR missile OR shelling OR bombing OR troops OR ceasefire OR coup OR '
               '"martial law" OR riot OR insurgents OR terror OR terrorist OR assassination OR "state of emergency" OR '
