@@ -22,7 +22,7 @@ def monthly(values, end=T0):
 
 
 def test_percentile_rules_and_directions():
-    ev = CF.evaluate({'spreads': {'10y-2y': 0.42, '2y-3m': 0.1}, 'unemployment': 4.2, 'cpi': 3.0, 'put_call': 0.9,
+    ev = CF.evaluate({'spreads': {'10y-2y': 0.42, '2y-3m': 0.1}, 'unemployment': 4.2, 'cpi': 3.0, 'put_call': 1.3,
                       'gdp_growth': 2.0, 'export_move': 0.02, 'export_side': 'importer'},
                      pct={'yield_curve': 0.8, 'unemployment': 0.9, 'cpi': 0.1, 'put_call': 0.75, 'gdp_growth': 0.5,
                           'export_move': 0.9})
@@ -30,7 +30,7 @@ def test_percentile_rules_and_directions():
     assert s['yield_curve'] == CF.BULL                       # high curve: bullish
     assert s['unemployment'] == CF.BEAR                      # high unemployment: bearish
     assert s['cpi'] == CF.BULL                               # low inflation: bullish
-    assert s['put_call'] == CF.BULL                          # contrarian: heavy put buying bullish
+    assert s['put_call'] == CF.BULL                          # above 1.20: bullish (contrarian)
     assert s['gdp_growth'] == CF.OK                          # between the 30th and 70th: neutral
     assert s['export_move'] == CF.BEAR                       # oil up for an importer: bearish
     assert math.isnan(s['index_rise'])                       # no figure: n/a, not counted
@@ -42,6 +42,15 @@ def test_classic_triggers_and_thin_history():
     assert ev['signals']['yield_curve'] == CF.BEAR and ev['signals']['sahm'] == CF.BEAR
     ev = CF.evaluate({'cpi': 9.0}, pct={'cpi': None})       # too little history: shown, not flagged
     assert ev['signals']['cpi'] == CF.OK
+
+
+def test_put_call_and_capacity_classics():
+    s = CF.evaluate({'put_call': 1.25, 'capacity': 92.0}, pct={'put_call': 0.05, 'capacity': 0.5})['signals']
+    assert s['put_call'] == CF.BULL and s['capacity'] == CF.BEAR
+    s = CF.evaluate({'put_call': 0.6, 'capacity': 80.0}, pct={'put_call': 0.9, 'capacity': 0.1})['signals']
+    assert s['put_call'] == CF.BEAR and s['capacity'] == CF.BULL
+    s = CF.evaluate({'put_call': 0.9, 'capacity': 72.0})['signals']
+    assert s['put_call'] == CF.OK and s['capacity'] == CF.BEAR
 
 
 def test_weights_and_crisis_news():

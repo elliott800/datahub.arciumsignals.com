@@ -6,11 +6,13 @@ Ported from FUll_SCAN engine/stats/macro_flags.py with its config [macro.flags] 
 Checks: each check's value is ranked against its own full history up to that day (point-in-time, at least 30
 observations): above the 70th percentile or below the 30th flags, bullish or bearish by the check's direction
 (DIRECTION: +1 high is bullish, -1 high is bearish). Two classic recession signals flag bearish on their own as well:
-an inverted yield curve (any spread below 0) and the Sahm rule (0.50 or more).
+an inverted yield curve (any spread below 0) and the Sahm rule (0.50 or more). Two checks use classic bands instead of percentiles:
+capacity utilization above 90% bearish (overheating), 75 to 90% bullish, below 75% bearish; put/call (contrarian)
+above 1.20 bullish, below 0.66 bearish.
   yield_curve   lowest government spread (long minus short)                         +1
   gdp_growth    latest GDP growth (annualized q/q %)                                +1
   gdp_estimate  GDP estimate (GDPNow, or the OECD projection) minus the latest actual +1
-  capacity      capacity utilization %                                               +1
+  capacity      capacity utilization %: above 90 bearish, 75-90 bullish, below 75 bearish (no percentile)
   unemployment  unemployment %                                                       -1
   sahm          Sahm rule                                                            -1
   cpi, ppi      y/y %                                                                -1
@@ -19,7 +21,7 @@ an inverted yield curve (any spread below 0) and the Sahm rule (0.50 or more).
   transport     US transport fund (IYT): larger 21-day move                          +1
   vol_level     volatility index level (the value shown is its percentile)           -1
   vol_change    volatility index: larger 21-day move                                 -1
-  put_call      3-day average put/call (contrarian: heavy put buying = fear priced)  +1
+  put_call      3-day average put/call: above 1.20 bullish, below 0.66 bearish (no percentile)
   export_move   main export price vs 21 trading days ago                             +1 exporters, -1 oil importers
 Notes (crisis news): sovereign rating (S&P, Moody's, Fitch average; a downgrade in the last 30 days or a negative
 outlook bearish, an upgrade bullish), earthquakes / tsunamis (GDACS Orange or Red in 30 days bearish), WHO outbreak
@@ -40,6 +42,7 @@ import pandas as pd
 
 BEAR, BULL, OK = -1.0, 1.0, 0.0
 CFG = dict(pct_high=0.70, pct_low=0.30, pct_min_obs=30, yield_curve_below=0.0, sahm_at_or_above=0.5,
+           putcall_bullish_above=1.20, putcall_bearish_below=0.66, capacity_low=75.0, capacity_high=90.0,
            window=21, putcall_days=3,
            conflict_spike_ratio=3.0, conflict_min_share=0.3, conflict_sustained_share=0.5,
            disaster_levels=(2, 3), notes_days=30, news_min=5, news_spike=3.0, news_base_days=7, crisis_bear_pct=0.75, neutral_band=0.20,
@@ -316,6 +319,14 @@ def evaluate(inp: dict, notes: dict | None = None, cfg=CFG, watch: bool = False,
         x, q = val[k], pct.get(k)
         d = DIRECTION[k] * (side if k == 'export_move' else 1)
         hi, lo = q is not None and q > f['pct_high'], q is not None and q < f['pct_low']
+        if k == 'capacity':                        # classic bands, not percentiles
+            sig[k] = _sig(x, bear=x is not None and (x > f['capacity_high'] or x < f['capacity_low']),
+                          bull=x is not None and f['capacity_low'] <= x <= f['capacity_high'])
+            continue
+        if k == 'put_call':                        # classic bands (contrarian), not percentiles
+            sig[k] = _sig(x, bull=x is not None and x > f['putcall_bullish_above'],
+                          bear=x is not None and x < f['putcall_bearish_below'])
+            continue
         classic = (k == 'yield_curve' and x is not None and x < f['yield_curve_below']) or \
                   (k == 'sahm' and x is not None and x >= f['sahm_at_or_above'])
         sig[k] = _sig(x, bear=classic or (hi and d < 0) or (lo and d > 0), bull=(hi and d > 0) or (lo and d < 0))
