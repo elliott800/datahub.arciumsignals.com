@@ -237,8 +237,15 @@
         "etfs",
         "macro"
       ],
-      "description": "Each economy's main index fund, the global fund (ACWI) and US transport (IYT), for the global crisis flags (owner, Nov 30 2026)",
-      "stocks": [],
+      "description": "Each economy's main index fund, the global fund (ACWI) and US transport (IYT), for the global crisis flags; the big three US airlines and cruise lines for the seasonals bot (owner, Nov 30 2026)",
+      "stocks": [
+        "AAL",
+        "CCL",
+        "DAL",
+        "NCLH",
+        "RCL",
+        "UAL"
+      ],
       "etfs": [
         "ACWI",
         "ARGT",
@@ -2550,7 +2557,9 @@
           "CL=F",
           "HG=F",
           "NG=F",
+          "HO=F",
           "PL=F",
+          "RB=F",
           "TIO=F",
           "000001.SS",
           "FTSEMIB.MI",
@@ -2681,6 +2690,17 @@
       "grid": {
         "ticker": [
           "SPY",
+          "DAL",
+          "UAL",
+          "AAL",
+          "CCL",
+          "RCL",
+          "NCLH",
+          "CL=F",
+          "NG=F",
+          "RB=F",
+          "HO=F",
+          "HG=F",
           "QQQ",
           "DIA",
           "IWM",

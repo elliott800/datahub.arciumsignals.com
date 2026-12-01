@@ -262,7 +262,7 @@ class DataBotConnector(SourceConnector):
                 raise RuntimeError(f'no announcements with an estimate or actual for {ticker}')
             return out
         if key == 'seasonals':
-            closes = _closes(ticker)
+            closes = _closes(_slug(ticker))                       # ^GSPC is recorded as _GSPC
             if closes.empty:
                 raise RuntimeError(f'no recorded closes for {ticker} yet')
             out = seasonals.compute(closes)

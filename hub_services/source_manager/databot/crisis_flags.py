@@ -18,7 +18,7 @@ above 1.20 bullish, below 0.66 bearish.
   cpi, ppi      y/y %                                                                -1
   index_rise    main index fund: largest rise in the last 21 trading days (low to a later high)  +1
   index_drop    main index fund: largest fall in the last 21 trading days (high to a later low)  +1 (a smaller fall ranks higher)
-  transport     US transport fund (IYT): larger 21-day move                          +1
+  transport     US transport fund (IYT): larger 21-day move: +5% or more bullish, -5% or worse bearish (no percentile)
   vol_level     volatility index level (the value shown is its percentile)           -1
   vol_change    volatility index: larger 21-day move                                 -1
   put_call      3-day average put/call: above 1.20 bullish, below 0.66 bearish (no percentile)
@@ -42,7 +42,7 @@ import pandas as pd
 
 BEAR, BULL, OK = -1.0, 1.0, 0.0
 CFG = dict(pct_high=0.70, pct_low=0.30, pct_min_obs=30, yield_curve_below=0.0, sahm_at_or_above=0.5,
-           putcall_bullish_above=1.20, putcall_bearish_below=0.66, capacity_low=75.0, capacity_high=90.0,
+           putcall_bullish_above=1.20, putcall_bearish_below=0.66, transport_move=0.05, capacity_low=75.0, capacity_high=90.0,
            window=21, putcall_days=3,
            conflict_spike_ratio=3.0, conflict_min_share=0.3, conflict_sustained_share=0.5,
            disaster_levels=(2, 3), notes_days=30, news_min=5, news_spike=3.0, news_base_days=7, crisis_bear_pct=0.75, neutral_band=0.20,
@@ -322,6 +322,9 @@ def evaluate(inp: dict, notes: dict | None = None, cfg=CFG, watch: bool = False,
         if k == 'capacity':                        # classic bands, not percentiles
             sig[k] = _sig(x, bear=x is not None and (x > f['capacity_high'] or x < f['capacity_low']),
                           bull=x is not None and f['capacity_low'] <= x <= f['capacity_high'])
+            continue
+        if k == 'transport':                       # classic: the larger 21-day move, -5% or worse bearish, +5% bullish
+            sig[k] = _sig(x, bull=x is not None and x >= f['transport_move'], bear=x is not None and x <= -f['transport_move'])
             continue
         if k == 'put_call':                        # classic bands (contrarian), not percentiles
             sig[k] = _sig(x, bull=x is not None and x > f['putcall_bullish_above'],
