@@ -217,7 +217,7 @@
    "name": "Colombia",
    "region": "South America",
    "iso3": "COL",
-   "etf": null,
+   "etf": "COLO",
    "rating": "Colombia",
    "series": {
     "cpi": "bis:WS_LONG_CPI.M.CO.771",

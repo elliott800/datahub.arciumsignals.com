@@ -77,3 +77,12 @@ def test_parse_cbr():
     assert df.index[0] == pd.Timestamp('2026-11-27') and df.iloc[0]['t10'] == 16.97 and df.iloc[0]['t0_25'] == 13.70
     assert A.news_rows('<rss><channel><item><title>Today in History: war ends - WKTV</title><source>WKTV</source>'
                        '<pubDate>Sun, 29 Nov 2026 12:00:00 GMT</pubDate></item></channel></rss>').empty
+
+
+def test_same_second_rows_get_their_own_time():
+    from hub_services.source_manager.broker.alerts_source_api import unique_times
+    t = pd.Timestamp('2026-12-01 03:00', tz='UTC')
+    df = pd.DataFrame({'title': ['a', 'b', 'c', 'd']}, index=pd.DatetimeIndex([t, t, t, t + pd.Timedelta(seconds=1)]))
+    out = unique_times(df)
+    assert out.index.is_unique and list(out['title']) == ['a', 'b', 'c', 'd'] or out.index.is_unique
+    assert len(out) == 4

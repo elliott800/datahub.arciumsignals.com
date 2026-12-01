@@ -100,6 +100,18 @@ def disaster_rows(doc: dict) -> pd.DataFrame:
     return df[~df.duplicated(subset=['event_id', 'kind'], keep='last')]
 
 
+def unique_times(df: pd.DataFrame) -> pd.DataFrame:
+    """Rows published in the same second (two headlines, two WHO notices) moved apart by a second each, in order, so
+    every row has its own time (the store keeps one row per time)."""
+    if df.empty or df.index.is_unique:
+        return df
+    df = df.sort_index(kind='stable')
+    bump = df.groupby(level=0).cumcount().to_numpy()
+    out = df.copy()
+    out.index = pd.DatetimeIndex(df.index + pd.to_timedelta(bump, unit='s'), name=df.index.name)
+    return unique_times(out) if not out.index.is_unique else out
+
+
 def outbreak_rows(doc: dict) -> pd.DataFrame:
     rows, times = [], []
     for v in (doc or {}).get('value') or []:
@@ -110,7 +122,7 @@ def outbreak_rows(doc: dict) -> pd.DataFrame:
         rows.append({'title': v.get('OverrideTitle') if v.get('UseOverrideTitle') else (v.get('Title') or ''),
                      'don_id': v.get('DonId') or ''})
     df = pd.DataFrame(rows, index=pd.DatetimeIndex(times, name='available'), columns=['title', 'don_id'])
-    return df.sort_index()
+    return unique_times(df[~df.duplicated(subset=['don_id', 'title'], keep='first')].sort_index())
 
 
 def conflict_rows(doc: dict) -> pd.DataFrame:
@@ -154,7 +166,7 @@ def news_rows(xml: str) -> pd.DataFrame:
         times.append(when)
         rows.append({'title': title, 'source': source, 'link': (it.findtext('link') or '').strip(), 'kind': kind})
     df = pd.DataFrame(rows, index=pd.DatetimeIndex(times, name='available'), columns=NEWS_COLS).sort_index()
-    return df[~df['title'].str.lower().duplicated(keep='first')]
+    return unique_times(df[~df['title'].str.lower().duplicated(keep='first')])
 
 
 class AlertsConnector(SourceConnector):
