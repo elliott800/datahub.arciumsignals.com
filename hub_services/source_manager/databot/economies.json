@@ -1,5 +1,5 @@
 {
- "_doc": "Economies of the global crisis flags (the Macro_Workbook Flags sheet). Series parts as the midend reads them: fred:ID[@yoy|ann|qoq_ann], price:SYMBOL, bis:FLOW.KEY, oecd:ISO3.MEASURE, eurostat:GEO, stoxx:INDEX, outlook:ISO3 (OECD GDP projection), putcall:RATIO, cbr:TENOR (Bank of Russia curve, t10 = 10 years); sahm \"computed\" = from unemployment; \"watch\": monitor-only (the yield curve and the crisis notes). Kept the same in datahub (hub_services/source_manager/databot/economies.json) and the midend (api/economies.json).",
+ "_doc": "Economies of the global crisis flags (the Macro_Workbook Flags sheet). Series parts as the midend reads them: fred:ID[@yoy|ann|qoq_ann], price:SYMBOL, bis:FLOW.KEY, oecd:ISO3.MEASURE, eurostat:GEO, stoxx:INDEX, outlook:ISO3 (OECD GDP projection), putcall:RATIO, cbr:TENOR (Bank of Russia curve, t10 = 10 years); sahm \"computed\" = from unemployment; \"watch\": monitor-only (the yield curve and the crisis notes). Kept the same in datahub (hub_services/source_manager/databot/economies.json) and the midend (api/economies.json). \"index\": the headline stock index (the S&P 500 equivalent, Yahoo symbol, local currency) the flags and charts use; \"etf\" (the US-listed country fund) is used only where Yahoo has no index history.",
  "regions": [
   "Global",
   "North America",
@@ -70,7 +70,9 @@
    "who_names": [
     "United States of America",
     "United States"
-   ]
+   ],
+   "index": "^GSPC",
+   "index_name": "S&P 500"
   },
   {
    "code": "CA",
@@ -99,7 +101,9 @@
     "series": "price:CL=F",
     "label": "WTI crude oil",
     "side": "exporter"
-   }
+   },
+   "index": "^GSPTSE",
+   "index_name": "S&P/TSX Composite"
   },
   {
    "code": "MX",
@@ -128,7 +132,9 @@
     "series": "price:CL=F",
     "label": "WTI crude oil",
     "side": "exporter"
-   }
+   },
+   "index": "^MXX",
+   "index_name": "S&P/BMV IPC"
   },
   {
    "code": "BR",
@@ -154,7 +160,9 @@
     "series": "price:TIO=F",
     "label": "Iron ore (SGX)",
     "side": "exporter"
-   }
+   },
+   "index": "^BVSP",
+   "index_name": "Ibovespa"
   },
   {
    "code": "CL",
@@ -251,7 +259,9 @@
    },
    "who_names": [
     "China"
-   ]
+   ],
+   "index": "000001.SS",
+   "index_name": "SSE Composite"
   },
   {
    "code": "JP",
@@ -281,7 +291,9 @@
     "series": "price:BZ=F",
     "label": "Brent crude oil",
     "side": "importer"
-   }
+   },
+   "index": "^N225",
+   "index_name": "Nikkei 225"
   },
   {
    "code": "IN",
@@ -308,7 +320,9 @@
     "series": "price:BZ=F",
     "label": "Brent crude oil",
     "side": "importer"
-   }
+   },
+   "index": "^NSEI",
+   "index_name": "Nifty 50"
   },
   {
    "code": "KR",
@@ -340,7 +354,9 @@
    },
    "who_names": [
     "Republic of Korea"
-   ]
+   ],
+   "index": "^KS11",
+   "index_name": "KOSPI"
   },
   {
    "code": "TW",
@@ -363,7 +379,9 @@
    },
    "who_names": [
     "Taiwan"
-   ]
+   ],
+   "index": "^TWII",
+   "index_name": "TAIEX"
   },
   {
    "code": "DE",
@@ -389,7 +407,9 @@
     "series": "price:BZ=F",
     "label": "Brent crude oil",
     "side": "importer"
-   }
+   },
+   "index": "^GDAXI",
+   "index_name": "DAX"
   },
   {
    "code": "GB",
@@ -417,7 +437,9 @@
    },
    "who_names": [
     "United Kingdom"
-   ]
+   ],
+   "index": "^FTSE",
+   "index_name": "FTSE 100"
   },
   {
    "code": "FR",
@@ -443,7 +465,9 @@
     "series": "price:BZ=F",
     "label": "Brent crude oil",
     "side": "importer"
-   }
+   },
+   "index": "^FCHI",
+   "index_name": "CAC 40"
   },
   {
    "code": "IT",
@@ -469,7 +493,9 @@
     "series": "price:BZ=F",
     "label": "Brent crude oil",
     "side": "importer"
-   }
+   },
+   "index": "FTSEMIB.MI",
+   "index_name": "FTSE MIB"
   },
   {
    "code": "ES",
@@ -495,7 +521,9 @@
     "series": "price:BZ=F",
     "label": "Brent crude oil",
     "side": "importer"
-   }
+   },
+   "index": "^IBEX",
+   "index_name": "IBEX 35"
   },
   {
    "code": "SA",
@@ -653,7 +681,9 @@
     "series": "price:BZ=F",
     "label": "Brent crude oil",
     "side": "exporter"
-   }
+   },
+   "index": "OSEBX.OL",
+   "index_name": "Oslo Børs Benchmark"
   },
   {
    "code": "AU",
@@ -674,7 +704,9 @@
     "series": "price:TIO=F",
     "label": "Iron ore (SGX)",
     "side": "exporter"
-   }
+   },
+   "index": "^AXJO",
+   "index_name": "S&P/ASX 200"
   },
   {
    "code": "ZA",
@@ -695,7 +727,9 @@
     "series": "price:PL=F",
     "label": "Platinum",
     "side": "exporter"
-   }
+   },
+   "index": "^J200.JO",
+   "index_name": "FTSE/JSE Top 40"
   },
   {
    "code": "NG",
@@ -765,7 +799,9 @@
    },
    "spreads": {
     "10yr − 3mo": "oecd:IDN.IRLT - oecd:IDN.IR3TIB"
-   }
+   },
+   "index": "^JKSE",
+   "index_name": "IDX Composite"
   },
   {
    "code": "PE",

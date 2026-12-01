@@ -457,8 +457,8 @@ def prepare(econ: dict, raw: dict) -> dict:
         out['sahm'] = sahm_from(out.get('unemployment'))
     for label, p in (econ.get('spreads') or {}).items():
         out[f'spread:{label}'] = one(p)
-    if econ.get('etf'):
-        out['index'] = one(f"price:{econ['etf']}")
+    if econ.get('index') or econ.get('etf'):      # the headline index, else the country fund
+        out['index'] = one(f"price:{econ.get('index') or econ['etf']}")
     for k in ('vol', 'export'):
         if econ.get(k):
             out[k] = one(econ[k]['series'])
@@ -474,7 +474,7 @@ def parts_of(econ: dict) -> list[str]:
     ps = []
     for p in list((econ.get('series') or {}).values()) + list((econ.get('spreads') or {}).values()) + \
             [econ.get('put_call'), econ.get('transport')] + [(econ.get(k) or {}).get('series') for k in ('vol', 'export')] + \
-            ([f"price:{econ['etf']}"] if econ.get('etf') else []):
+            ([f"price:{econ.get('index') or econ['etf']}"] if econ.get('index') or econ.get('etf') else []):
         if not p or p == 'computed':
             continue
         for q in p.split(' - '):
