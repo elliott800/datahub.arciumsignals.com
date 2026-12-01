@@ -21,38 +21,42 @@ def monthly(values, end=T0):
     return pd.Series(values, index=idx, dtype='float64')
 
 
-def test_evaluate_matches_the_sheet_rules():
-    ev = CF.evaluate({'spreads': {'10y-2y': 0.42, '2y-3m': 0.1}, 'capacity': 76.3, 'index_drop': -0.007, 'sahm': 0.0,
-                      'put_call': 0.60, 'gdp_change': 1.39, 'transport': -0.02, 'gdp_growth': 2.2,
-                      'unemployment': 4.2, 'index_rise': 0.035, 'vol_level': 0.33, 'vol_change': -0.04,
-                      'cpi': 3.0, 'ppi': 7.0})
+def test_percentile_rules_and_directions():
+    ev = CF.evaluate({'spreads': {'10y-2y': 0.42, '2y-3m': 0.1}, 'unemployment': 4.2, 'cpi': 3.0, 'put_call': 0.9,
+                      'gdp_growth': 2.0, 'export_move': 0.02, 'export_side': 'importer'},
+                     pct={'yield_curve': 0.8, 'unemployment': 0.9, 'cpi': 0.1, 'put_call': 0.75, 'gdp_growth': 0.5,
+                          'export_move': 0.9})
     s = ev['signals']
-    assert s['yield_curve'] == CF.BULL and s['put_call'] == CF.BEAR and s['unemployment'] == CF.BULL
-    assert s['gdp_growth'] == CF.OK and s['cpi'] == CF.BULL and s['ppi'] == CF.BEAR
-    assert math.isnan(s['export_move'])                      # no figure: n/a, not counted
+    assert s['yield_curve'] == CF.BULL                       # high curve: bullish
+    assert s['unemployment'] == CF.BEAR                      # high unemployment: bearish
+    assert s['cpi'] == CF.BULL                               # low inflation: bullish
+    assert s['put_call'] == CF.BULL                          # contrarian: heavy put buying bullish
+    assert s['gdp_growth'] == CF.OK                          # between the 30th and 70th: neutral
+    assert s['export_move'] == CF.BEAR                       # oil up for an importer: bearish
+    assert math.isnan(s['index_rise'])                       # no figure: n/a, not counted
     assert ev['bull'] == 3 and ev['bear'] == 2 and ev['status'] == 0.0      # net 1/5 = 20%: within the band
 
 
+def test_classic_triggers_and_thin_history():
+    ev = CF.evaluate({'spreads': {'10y-3m': -0.2}, 'sahm': 0.6}, pct={'yield_curve': 0.5, 'sahm': None})
+    assert ev['signals']['yield_curve'] == CF.BEAR and ev['signals']['sahm'] == CF.BEAR
+    ev = CF.evaluate({'cpi': 9.0}, pct={'cpi': None})       # too little history: shown, not flagged
+    assert ev['signals']['cpi'] == CF.OK
+
+
 def test_weights_and_crisis_news():
-    ev = CF.evaluate({'gdp_growth': 3.0, 'gdp_change': -2.0})
+    ev = CF.evaluate({'gdp_growth': 3.0, 'gdp_estimate': -2.0}, pct={'gdp_growth': 0.9, 'gdp_estimate': 0.1})
     assert ev['bull'] == 2 and ev['bear'] == 2                # both count double
     ev = CF.evaluate({'gdp_growth': 3.0}, {'quake': {'text': 'x', 'signal': CF.BEAR}})
     assert ev['status'] == -2.0                               # any crisis news: Crisis warning
 
 
-def test_overheating_and_importer_oil():
-    ev = CF.evaluate({'capacity': 92.0, 'cpi': 3.0})
-    assert ev['signals']['capacity'] == CF.BEAR and ev['signals']['cpi'] == CF.OK
-    ev = CF.evaluate({'export_move': 0.12, 'export_side': 'importer'})
-    assert ev['signals']['export_move'] == CF.BEAR
-    ev = CF.evaluate({'export_move': 0.12, 'export_side': 'exporter'})
-    assert ev['signals']['export_move'] == CF.BULL
-
-
 def test_series_helpers():
-    px = daily([100] * 30 + [94, 95, 99])
-    assert round(CF.worst_day(px, 21), 3) == -0.06
-    assert round(CF.rise_from_low(px, 21), 4) == round(99 / 94 - 1, 4)
+    px = daily([100] * 30 + [110, 94, 95, 99])
+    assert round(CF.largest_rise(px, 21), 4) == 0.1           # 100 -> 110
+    assert round(CF.largest_fall(px, 21), 4) == round(94 / 110 - 1, 4)
+    assert CF.rank(pd.Series(range(100), dtype='float64'), 89.0) == 0.895
+    assert CF.rank(pd.Series([1.0] * 5), 1.0) is None         # under 30 observations
     u = monthly([4.0] * 13 + [4.3, 4.6, 4.9])
     assert round(CF.sahm_from(u).iloc[-1], 2) == 0.6
     assert round(CF.annualize(pd.Series([1.0])).iloc[0], 3) == round((1.01 ** 4 - 1) * 100, 3)
@@ -96,8 +100,11 @@ def test_history_from_prepared_series():
     days = pd.bdate_range(end=T0.normalize(), periods=5, tz='UTC') + pd.Timedelta(hours=22)
     out = CF.history(econ, data, days)
     last = out['flags'].iloc[-1]
-    assert last['yield_curve'] == -0.5 and last['yield_curve_sig'] == CF.BEAR
-    assert last['unemployment_sig'] == CF.BULL and last['vol_level_sig'] == CF.OK      # lowest ever: extreme, neutral
+    assert last['yield_curve'] == -0.5 and last['yield_curve_sig'] == CF.BEAR          # inverted: classic trigger
+    assert last['unemployment_sig'] == CF.BEAR and last['unemployment_pct'] > 0.9      # highest yet: bearish
+    assert last['vol_level'] < 0.3 and last['vol_level_sig'] == CF.BULL               # lowest volatility yet
+    assert last['index_drop'] == 0.0 and last['index_drop_sig'] == CF.OK              # never a fall: mid-rank
+    assert last['index_rise_sig'] == CF.BEAR      # a steady climb: each month's % rise is smaller than any before
     assert list(out['notes'].columns) == [k for k, _ in CF.NOTES] and len(out['flags']) == 5
 
 

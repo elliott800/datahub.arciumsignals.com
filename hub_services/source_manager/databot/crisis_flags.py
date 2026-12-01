@@ -3,23 +3,24 @@ warehouse records, so the history of every economy's flags is kept point-in-time
 
 Ported from FUll_SCAN engine/stats/macro_flags.py with its config [macro.flags] (CFG below, the same thresholds).
 
-Checks (value, then bearish / bullish):
-  yield_curve   lowest government spread: any below 0 bearish; all above 0 bullish
-  capacity      capacity utilization %: below 70 bearish; above 90 with CPI or PPI above 2.5 = overheating (bearish)
-  index_drop    main index fund: worst one-day return of the last 21 trading days; -5% or worse bearish
-  sahm          Sahm rule: 0.5 or more bearish
-  put_call      3-day average put/call: 0.6 to 1.2 bearish; 1.2 or more bullish (contrarian)
-  gdp_estimate  GDP estimate (GDPNow, or the OECD projection) minus the latest actual: 1 point or more below bearish
-  transport     US transport fund (IYT): larger 21-day move; +5% bullish, -5% bearish
-  gdp_growth    latest GDP growth (annualized q/q %): above 2.5 bullish
-  unemployment  below 5% bullish
-  index_rise    main index fund vs its lowest close of the window: 5% or more above bullish
-  vol_level     volatility index: percentile of its history; above the 68th bearish, below the 32nd bullish,
-                beyond the 95th / 5th neutral (extremes tend to reverse)
-  vol_change    volatility index: larger 21-day move; +5% bearish, -5% bullish
-  export_move   exporters: main export price vs 21 trading days ago, 10%+ up bullish / down bearish;
-                oil importers: the oil price, reversed
-  cpi, ppi      y/y %: above 2.5 bullish (unless overheating); below 0 or 6 and above bearish
+Checks: each check's value is ranked against its own full history up to that day (point-in-time, at least 30
+observations): above the 70th percentile or below the 30th flags, bullish or bearish by the check's direction
+(DIRECTION: +1 high is bullish, -1 high is bearish). Two classic recession signals flag bearish on their own as well:
+an inverted yield curve (any spread below 0) and the Sahm rule (0.50 or more).
+  yield_curve   lowest government spread (long minus short)                         +1
+  gdp_growth    latest GDP growth (annualized q/q %)                                +1
+  gdp_estimate  GDP estimate (GDPNow, or the OECD projection) minus the latest actual +1
+  capacity      capacity utilization %                                               +1
+  unemployment  unemployment %                                                       -1
+  sahm          Sahm rule                                                            -1
+  cpi, ppi      y/y %                                                                -1
+  index_rise    main index fund: largest rise in the last 21 trading days (low to a later high)  +1
+  index_drop    main index fund: largest fall in the last 21 trading days (high to a later low)  +1 (a smaller fall ranks higher)
+  transport     US transport fund (IYT): larger 21-day move                          +1
+  vol_level     volatility index level (the value shown is its percentile)           -1
+  vol_change    volatility index: larger 21-day move                                 -1
+  put_call      3-day average put/call (contrarian: heavy put buying = fear priced)  +1
+  export_move   main export price vs 21 trading days ago                             +1 exporters, -1 oil importers
 Notes (crisis news): sovereign rating (S&P, Moody's, Fitch average; a downgrade in the last 30 days or a negative
 outlook bearish, an upgrade bullish), earthquakes / tsunamis (GDACS Orange or Red in 30 days bearish), WHO outbreak
 notices (30 days, noted), war coverage (GDELT escalation or sustained coverage bearish), crisis headlines (Google
@@ -38,21 +39,21 @@ import numpy as np
 import pandas as pd
 
 BEAR, BULL, OK = -1.0, 1.0, 0.0
-CFG = dict(yield_curve_below=0.0, capacity_below=70.0, capacity_overheat_above=90.0, overheat_inflation_above=2.5,
-           inflation_bullish_above=2.5, inflation_bearish_below=0.0, inflation_bearish_at_or_above=6.0,
-           index_drop=0.05, window=21, sahm_at_or_above=0.5, putcall_at_or_above=0.6, putcall_days=3,
-           putcall_bullish_at_or_above=1.2, index_rise=0.05, vol_bear_pctile=0.68, vol_bull_pctile=0.32,
-           vol_extreme_high=0.95, vol_extreme_low=0.05, vol_change=0.05, export_move=0.10,
-           conflict_spike_ratio=3.0, conflict_min_share=0.3, conflict_sustained_share=0.5, gdp_drop_pp=1.0,
-           transport_move=0.05, gdp_bullish_above=2.5, unemployment_bullish_below=5.0,
+CFG = dict(pct_high=0.70, pct_low=0.30, pct_min_obs=30, yield_curve_below=0.0, sahm_at_or_above=0.5,
+           window=21, putcall_days=3,
+           conflict_spike_ratio=3.0, conflict_min_share=0.3, conflict_sustained_share=0.5,
            disaster_levels=(2, 3), notes_days=30, news_min=5, news_spike=3.0, news_base_days=7, crisis_bear_pct=0.75, neutral_band=0.20,
            weights={'gdp_growth': 2, 'gdp_estimate': 2})
 # key, sheet column, unit (pp = points as published, pct = fraction, x = ratio, pctile = 0..1)
-CHECKS = [('yield_curve', 'Curve', 'pp'), ('capacity', 'Capacity', 'pp'), ('index_drop', 'Drop', 'pct'),
-          ('sahm', 'Sahm', 'pp'), ('put_call', 'Put/call', 'x'), ('gdp_estimate', 'Estimate', 'pp'),
-          ('transport', 'Transport', 'pct'), ('gdp_growth', 'GDP', 'pp'), ('unemployment', 'Unemployment', 'pp'),
-          ('index_rise', 'Rise', 'pct'), ('vol_level', 'Volatility', 'pctile'), ('vol_change', 'Vol move', 'pct'),
-          ('export_move', 'Export', 'pct'), ('cpi', 'CPI', 'pp'), ('ppi', 'PPI', 'pp')]
+CHECKS = [('yield_curve', 'Curve', 'pp'), ('gdp_growth', 'GDP', 'pp'), ('gdp_estimate', 'Estimate', 'pp'),
+          ('capacity', 'Capacity', 'pp'), ('unemployment', 'Unemployment', 'pp'), ('sahm', 'Sahm', 'pp'),
+          ('cpi', 'CPI', 'pp'), ('ppi', 'PPI', 'pp'), ('index_rise', 'Rise', 'pct'), ('index_drop', 'Drop', 'pct'),
+          ('transport', 'Transport', 'pct'), ('vol_level', 'Volatility', 'pctile'), ('vol_change', 'Vol move', 'pct'),
+          ('put_call', 'Put/call', 'x'), ('export_move', 'Export', 'pct')]
+# +1: a high value (above the 70th percentile of its history) is bullish, a low one bearish; -1 the reverse
+DIRECTION = {'yield_curve': 1, 'gdp_growth': 1, 'gdp_estimate': 1, 'capacity': 1, 'unemployment': -1, 'sahm': -1,
+             'cpi': -1, 'ppi': -1, 'index_rise': 1, 'index_drop': 1, 'transport': 1, 'vol_level': -1,
+             'vol_change': -1, 'put_call': 1, 'export_move': 1}
 NOTES = [('rating', 'Rating'), ('rating_prev', 'Previous'), ('quake', 'Quake'), ('outbreak', 'Outbreak'),
          ('conflict', 'War'), ('news', 'News')]
 STATUS = {1.0: 'Bullish', 0.0: 'Neutral', -1.0: 'Watch', -2.0: 'Crisis warning', 2.0: 'Monitoring'}
@@ -69,9 +70,40 @@ def _s(x) -> pd.Series:
     return pd.Series(x, dtype='float64').dropna() if x is not None else pd.Series(dtype='float64')
 
 
-def worst_day(px, days):
-    r = _s(px).pct_change().dropna()
-    return float(r.iloc[-days:].min()) if len(r) else None
+def window_moves(px, days) -> dict[str, pd.Series]:
+    """For every close with `days` earlier closes: over that window (days + 1 closes) the largest rise (a low to a
+    later high), the largest fall (a high to a later low, <= 0) and the larger move of the latest close (the rise
+    from the window's low or the fall from its high, signed)."""
+    s = _s(px)
+    if len(s) < days + 1:
+        e = pd.Series(dtype='float64')
+        return {'rise': e, 'fall': e, 'larger': e}
+    w = np.lib.stride_tricks.sliding_window_view(s.to_numpy(), days + 1)
+    idx = s.index[days:]
+    rise = (w / np.minimum.accumulate(w, axis=1)).max(axis=1) - 1
+    fall = (w / np.maximum.accumulate(w, axis=1)).min(axis=1) - 1
+    up, down = w[:, -1] / w.min(axis=1) - 1, w[:, -1] / w.max(axis=1) - 1
+    larger = np.where(up >= -down, up, down)
+    return {k: pd.Series(v, index=idx, dtype='float64') for k, v in (('rise', rise), ('fall', fall), ('larger', larger))}
+
+
+def largest_rise(px, days):
+    r = window_moves(px, days)['rise']
+    return float(r.iloc[-1]) if len(r) else None
+
+
+def largest_fall(px, days):
+    r = window_moves(px, days)['fall']
+    return float(r.iloc[-1]) if len(r) else None
+
+
+def rank(history: pd.Series, value, min_obs: int = 30):
+    """value's percentile within `history` (mid-rank: ties count half), or None with too little history."""
+    h = _s(history)
+    if value is None or len(h) < min_obs:
+        return None
+    a = h.to_numpy()
+    return float(((a < value).sum() + 0.5 * (a == value).sum()) / len(a))
 
 
 def larger_move(px, days):
@@ -269,57 +301,24 @@ def _sig(v, bear=False, bull=False):
     return BEAR if bear else BULL if bull else OK
 
 
-def evaluate(inp: dict, notes: dict | None = None, cfg=CFG, watch: bool = False) -> dict:
-    """inp: {spreads: {label: value}, capacity, cpi, ppi, index_drop, sahm, put_call, gdp_change, transport,
-    gdp_growth, unemployment, index_rise, vol_level, vol_change, export_move, export_side}, each None when missing
-    or stale. notes: {key: {text, signal}}. Returns {values, signals, bear, bull, net, status}."""
-    f, val, sig = cfg, {}, {}
+def evaluate(inp: dict, notes: dict | None = None, cfg=CFG, watch: bool = False, pct: dict | None = None) -> dict:
+    """inp: {spreads: {label: value}, <check>: value ..., export_side}, each None when missing or stale.
+    pct: {check: percentile of today's value within its own history (0..1), None with too little history}.
+    notes: {key: {text, signal}}. Returns {values, signals, pctiles, bear, bull, net, status}."""
+    f, val, sig, pct = cfg, {}, {}, dict(pct or {})
     spreads = {k: v for k, v in (inp.get('spreads') or {}).items() if v is not None}
-    if spreads:
-        low = min(spreads, key=spreads.get)
-        val['yield_curve'] = spreads[low]
-        sig['yield_curve'] = _sig(spreads[low], bear=spreads[low] < f['yield_curve_below'],
-                                  bull=all(x > 0 for x in spreads.values()))
-    else:
-        val['yield_curve'], sig['yield_curve'] = None, math.nan
-    infl = [x for x in (inp.get('cpi'), inp.get('ppi')) if x is not None]
-    cap = inp.get('capacity')
-    overheat = cap is not None and cap > f['capacity_overheat_above'] and any(x > f['overheat_inflation_above'] for x in infl)
-    val['capacity'], sig['capacity'] = cap, _sig(cap, bear=cap is not None and (cap < f['capacity_below'] or overheat))
-    for k in ('cpi', 'ppi'):
-        x = inp.get(k)
-        val[k] = x
-        sig[k] = _sig(x, bear=x is not None and (x < f['inflation_bearish_below'] or x >= f['inflation_bearish_at_or_above']),
-                      bull=x is not None and f['inflation_bullish_above'] < x < f['inflation_bearish_at_or_above'] and not overheat)
-    x = inp.get('index_drop')
-    val['index_drop'], sig['index_drop'] = x, _sig(x, bear=x is not None and x <= -f['index_drop'])
-    x = inp.get('sahm')
-    val['sahm'], sig['sahm'] = x, _sig(x, bear=x is not None and x >= f['sahm_at_or_above'])
-    x = inp.get('put_call')
-    pc_bull = x is not None and x >= f['putcall_bullish_at_or_above']
-    val['put_call'], sig['put_call'] = x, _sig(x, bear=x is not None and not pc_bull and x >= f['putcall_at_or_above'], bull=pc_bull)
-    x = inp.get('gdp_change')
-    val['gdp_estimate'], sig['gdp_estimate'] = x, _sig(x, bear=x is not None and x <= -f['gdp_drop_pp'])
-    x = inp.get('transport')
-    val['transport'], sig['transport'] = x, _sig(x, bull=x is not None and x >= f['transport_move'],
-                                                 bear=x is not None and x <= -f['transport_move'])
-    x = inp.get('gdp_growth')
-    val['gdp_growth'], sig['gdp_growth'] = x, _sig(x, bull=x is not None and x > f['gdp_bullish_above'])
-    x = inp.get('unemployment')
-    val['unemployment'], sig['unemployment'] = x, _sig(x, bull=x is not None and x < f['unemployment_bullish_below'])
-    x = inp.get('index_rise')
-    val['index_rise'], sig['index_rise'] = x, _sig(x, bull=x is not None and x >= f['index_rise'])
-    x = inp.get('vol_level')
-    extreme = x is not None and (x > f['vol_extreme_high'] or x < f['vol_extreme_low'])
-    val['vol_level'], sig['vol_level'] = x, _sig(x, bear=x is not None and not extreme and x > f['vol_bear_pctile'],
-                                                 bull=x is not None and not extreme and x < f['vol_bull_pctile'])
-    x = inp.get('vol_change')
-    val['vol_change'], sig['vol_change'] = x, _sig(x, bear=x is not None and x >= f['vol_change'],
-                                                   bull=x is not None and x <= -f['vol_change'])
-    x = inp.get('export_move')
+    val['yield_curve'] = min(spreads.values()) if spreads else None
+    for k, _, _ in CHECKS:
+        if k != 'yield_curve':
+            val[k] = inp.get(k)
     side = -1 if inp.get('export_side') == 'importer' else 1
-    big = x is not None and abs(x) >= f['export_move']
-    val['export_move'], sig['export_move'] = x, _sig(x, bull=big and side * x > 0, bear=big and side * x < 0)
+    for k, _, _ in CHECKS:
+        x, q = val[k], pct.get(k)
+        d = DIRECTION[k] * (side if k == 'export_move' else 1)
+        hi, lo = q is not None and q > f['pct_high'], q is not None and q < f['pct_low']
+        classic = (k == 'yield_curve' and x is not None and x < f['yield_curve_below']) or \
+                  (k == 'sahm' and x is not None and x >= f['sahm_at_or_above'])
+        sig[k] = _sig(x, bear=classic or (hi and d < 0) or (lo and d > 0), bull=(hi and d > 0) or (lo and d < 0))
     notes = notes or {}
     w = f.get('weights', {})
     items = list(sig.items()) + [(k, n.get('signal', OK)) for k, n in notes.items()]
@@ -336,39 +335,31 @@ def evaluate(inp: dict, notes: dict | None = None, cfg=CFG, watch: bool = False)
         status = 0.0
     else:
         status = 1.0 if net > 0 else -1.0
-    return {'values': val, 'signals': sig, 'bear': bear, 'bull': bull, 'net': net, 'status': status}
+    return {'values': val, 'signals': sig, 'pctiles': pct, 'bear': bear, 'bull': bull, 'net': net, 'status': status}
 
 
 def flags_on(econ: dict, data: dict, asof: pd.Timestamp, cfg=CFG) -> tuple[dict, dict]:
     """One day's row for an economy. data: {'series': {name: pd.Series (prepared)}, 'ratings': {...},
     'disasters': frame, 'outbreaks': frame, 'conflict': series}. Returns (row of numbers, row of note texts)."""
     S = data.get('series', {})
-    wd = cfg['window']
-    mac = lambda k: current(S.get(k), asof, STALE_MACRO)  # noqa: E731
-    idx = fresh(S.get('index'), asof)
-    vol = fresh(S.get('vol'), asof)
-    exp = fresh(S.get('export'), asof)
-    pc = fresh(S.get('put_call'), asof)
-    cap = mac('capacity')
-    capacity_hist = upto(S.get('capacity'), asof)
-    if cap is not None and not (len(capacity_hist) and 50 <= capacity_hist.mean() <= 100):
-        cap = None                     # survey balances / indexes: the 70% test applies to a utilization rate only
-    est, gdp = mac('gdp_estimate'), mac('gdp')
-    inp = dict(
-        spreads={k: current(S.get(f'spread:{k}'), asof, STALE_MACRO) for k in (econ.get('spreads') or {})},
-        capacity=cap, cpi=mac('cpi'), ppi=mac('ppi'), sahm=mac('sahm'), unemployment=mac('unemployment'),
-        gdp_growth=gdp, gdp_change=(est - gdp) if est is not None and gdp is not None else None,
-        index_drop=worst_day(idx, wd) if len(idx) > wd else None,
-        index_rise=rise_from_low(idx, wd) if len(idx) > wd else None,
-        vol_level=percentile_of_last(vol) if len(vol) else None,
-        vol_change=larger_move(vol, wd) if len(vol) > wd else None,
-        put_call=float(pc.iloc[-cfg['putcall_days']:].mean()) if len(pc) else None,
-        transport=larger_move(fresh(S.get('transport'), asof), wd) if S.get('transport') is not None and len(fresh(S.get('transport'), asof)) > wd else None,
-        export_move=change_over(exp, wd) if len(exp) > wd else None,
-        export_side=(econ.get('export') or {}).get('side', ''))
+    M = data.get('_metrics')
+    if M is None:                                  # each check's history, built once per economy
+        M = data['_metrics'] = metrics(econ, S, cfg)
+    inp, pct = {'export_side': (econ.get('export') or {}).get('side', '')}, {}
+    inp['spreads'] = {k: current(S.get(f'spread:{k}'), asof, STALE_MACRO) for k in (econ.get('spreads') or {})}
+    for k, (hist, stale) in M.items():
+        x = current(hist, asof, stale)
+        if k == 'yield_curve':                     # today's value: the lowest current spread
+            x = min((v for v in inp['spreads'].values() if v is not None), default=None)
+        q = rank(upto(hist, asof), x, cfg['pct_min_obs']) if x is not None else None
+        if k == 'vol_level':                       # shown as its percentile
+            x = q
+        if k != 'yield_curve':
+            inp[k] = x
+        pct[k] = q
     watch = bool(econ.get('watch'))
     if watch:                          # monitor-only: the curve and the crisis notes
-        inp = {'spreads': inp['spreads']}
+        inp, pct = {'spreads': inp['spreads']}, {'yield_curve': pct.get('yield_curve')}
     rating = rating_state(data.get('ratings') or {}, asof) if econ.get('rating') else {'text': '', 'prev': '', 'signal': OK}
     notes = {'rating': {'text': rating['text'], 'signal': rating['signal']},
              'rating_prev': {'text': rating['prev'], 'signal': OK},
@@ -376,16 +367,57 @@ def flags_on(econ: dict, data: dict, asof: pd.Timestamp, cfg=CFG) -> tuple[dict,
              'outbreak': outbreak_note(data.get('outbreaks'), econ.get('who_names') or ([econ['name']] if econ.get('iso3') else []), asof, cfg),
              'conflict': conflict_note(data.get('conflict'), asof, cfg),
              'news': news_note(data.get('news'), asof, cfg)}
-    ev = evaluate(inp, notes, cfg, watch)
+    ev = evaluate(inp, notes, cfg, watch, pct)
     row = {}
     for k, _, _ in CHECKS:
         v = ev['values'].get(k)
         row[k] = math.nan if v is None else float(v)
         row[f'{k}_sig'] = ev['signals'].get(k, math.nan)
+        q = ev['pctiles'].get(k)
+        row[f'{k}_pct'] = math.nan if q is None else float(q)
     for k, n in notes.items():
         row[f'{k}_sig'] = float(n['signal'])
     row.update(bear=ev['bear'], bull=ev['bull'], net=ev['net'], status=ev['status'])
     return row, {k: n['text'] for k, n in notes.items()}
+
+
+def metrics(econ: dict, S: dict, cfg=CFG) -> dict[str, tuple[pd.Series, pd.Timedelta]]:
+    """Each check's full history (the value it would have shown on each day) and its staleness limit (pure)."""
+    wd, out = cfg['window'], {}
+    spreads = [_s(S.get(f'spread:{k}')) for k in (econ.get('spreads') or {})]
+    spreads = [s for s in spreads if len(s)]
+    if spreads:
+        out['yield_curve'] = (pd.concat(spreads, axis=1).sort_index().ffill().min(axis=1).dropna(), STALE_MACRO)
+    cap = _s(S.get('capacity'))
+    if len(cap) and 50 <= cap.mean() <= 100:      # a utilization rate (not a survey balance or index)
+        out['capacity'] = (cap, STALE_MACRO)
+    for k in ('cpi', 'ppi', 'sahm', 'unemployment'):
+        if len(_s(S.get(k))):
+            out[k] = (_s(S.get(k)), STALE_MACRO)
+    if len(_s(S.get('gdp'))):
+        out['gdp_growth'] = (_s(S.get('gdp')), STALE_MACRO)
+    ch = difference(S.get('gdp_estimate'), S.get('gdp'))
+    if len(ch):
+        out['gdp_estimate'] = (ch, STALE_MACRO)
+    mv = window_moves(S.get('index'), wd)
+    if len(mv['rise']):
+        out['index_rise'], out['index_drop'] = (mv['rise'], STALE_DAILY), (mv['fall'], STALE_DAILY)
+    tr = window_moves(S.get('transport'), wd)['larger']
+    if len(tr):
+        out['transport'] = (tr, STALE_DAILY)
+    vol = _s(S.get('vol'))
+    if len(vol):
+        out['vol_level'] = (vol, STALE_DAILY)
+        vm = window_moves(vol, wd)['larger']
+        if len(vm):
+            out['vol_change'] = (vm, STALE_DAILY)
+    pc = _s(S.get('put_call'))
+    if len(pc):
+        out['put_call'] = (pc.rolling(cfg['putcall_days'], min_periods=1).mean(), STALE_DAILY)
+    ex = _s(S.get('export'))
+    if len(ex) > wd:
+        out['export_move'] = ((ex / ex.shift(wd) - 1).dropna(), STALE_DAILY)
+    return out
 
 
 def history(econ: dict, data: dict, days: pd.DatetimeIndex, cfg=CFG) -> dict[str, pd.DataFrame]:
