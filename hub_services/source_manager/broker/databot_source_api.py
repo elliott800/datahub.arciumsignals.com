@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 import pandas as pd
 
 from hub_services.source_manager.broker.base import KeySpec, SourceConnector
-from hub_services.source_manager.databot import crisis_flags, estimates, filing_ticks, stats
+from hub_services.source_manager.databot import crisis_flags, estimates, filing_ticks, seasonals, stats
 
 CLOSE_UTC = pd.Timedelta(hours=21)        # a daily bar's close is known after 4 pm New York
 PRICE_HOOKS = ('webull_stocks.stocks.candles.D.{t}', 'webull_stocks.etfs.candles.D.{t}',
@@ -227,7 +227,14 @@ class DataBotConnector(SourceConnector):
                         'volatility, main export price, CPI and PPI, each with its bearish / bullish signal, the '
                         'weighted counts and status; and the crisis notes (sovereign rating, earthquakes, outbreaks, '
                         'war coverage). One row per weekday over two years, each from what was public that day.',
-            path='crisis_flags/{economy}')}
+            path='crisis_flags/{economy}'),
+            'seasonals': KeySpec(
+            output_kind='frames', params={'ticker': str}, incremental=False, default_interval=24 * 3600,
+            description="Seasonals bot: the instrument's seasonal statistics, recomputed at each month end from the "
+                        'closes public then: monthly / quarterly / weekday return stats (n, share up, mean, median, std, '
+                        'min, max), the month, quarter and year-to-date returns, and a summary (skew, kurtosis, best and '
+                        'worst month, share of up years, 12-month fractal efficiency). One row a month.',
+            path='seasonals/{ticker}')}
 
     @classmethod
     def growth_per_year(cls, key: str, params: dict) -> float | None:
@@ -237,7 +244,9 @@ class DataBotConnector(SourceConnector):
         if key == 'crisisflags':
             return 261.0    # one row a weekday
         if key == 'estimates':
-            return 4.0      # one row per quarterly announcement     # a Form 4 field: about 60 insider filings a year (8-K fields fewer)
+            return 4.0      # one row per quarterly announcement
+        if key == 'seasonals':
+            return 12.0     # one row a month     # a Form 4 field: about 60 insider filings a year (8-K fields fewer)
         return 252.0        # a daily stats field (the quarterly fields add 4)
 
     def fetch(self, key: str, params: dict, since: datetime | None):
@@ -251,6 +260,14 @@ class DataBotConnector(SourceConnector):
             out = estimates.build(fr['announcements'], fr.get('trend'))
             if out.empty:
                 raise RuntimeError(f'no announcements with an estimate or actual for {ticker}')
+            return out
+        if key == 'seasonals':
+            closes = _closes(ticker)
+            if closes.empty:
+                raise RuntimeError(f'no recorded closes for {ticker} yet')
+            out = seasonals.compute(closes)
+            if not out:
+                raise RuntimeError(f'{ticker}: under two years of monthly closes recorded')
             return out
         if key == 'crisisflags':
             code = str(params['economy']).upper()
