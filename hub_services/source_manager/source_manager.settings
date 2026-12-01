@@ -2344,6 +2344,40 @@
       "mode": "update",
       "grid": {
         "flow": [
+          "WS_TC"
+        ],
+        "key": [
+          "Q.AR.G.A.N.770.A",
+          "Q.AU.G.A.N.770.A",
+          "Q.BR.G.A.N.770.A",
+          "Q.CA.G.A.N.770.A",
+          "Q.CL.G.A.N.770.A",
+          "Q.CN.G.A.N.770.A",
+          "Q.CO.G.A.N.770.A",
+          "Q.DE.G.A.N.770.A",
+          "Q.ES.G.A.N.770.A",
+          "Q.FR.G.A.N.770.A",
+          "Q.GB.G.A.N.770.A",
+          "Q.ID.G.A.N.770.A",
+          "Q.IN.G.A.N.770.A",
+          "Q.IT.G.A.N.770.A",
+          "Q.JP.G.A.N.770.A",
+          "Q.KR.G.A.M.770.A",
+          "Q.MX.G.A.N.770.A",
+          "Q.NO.G.A.N.770.A",
+          "Q.RU.G.A.N.770.A",
+          "Q.SA.G.A.N.770.A",
+          "Q.US.G.A.N.770.A",
+          "Q.ZA.G.A.N.770.A"
+        ]
+      }
+    },
+    {
+      "connection": "intl",
+      "key": "bis",
+      "mode": "update",
+      "grid": {
+        "flow": [
           "WS_CBPOL"
         ],
         "key": [

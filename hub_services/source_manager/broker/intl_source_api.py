@@ -37,7 +37,8 @@ import pandas as pd
 from hub_services.source_manager.broker.base import KeySpec, SourceConnector, point_in_time
 from hub_services.source_manager.broker.http_util import Throttle
 
-BIS_URL = 'https://stats.bis.org/api/v2/data/dataflow/BIS/{flow}/1.0/{key}?format=csv'
+BIS_URL = 'https://stats.bis.org/api/v2/data/dataflow/BIS/{flow}/{version}/{key}?format=csv'
+BIS_VERSION = {'WS_TC': '2.0'}           # each dataflow's structure version (default 1.0)
 OECD_RATES = ('https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_FINMARK,4.0/'
               '{area}.M.{measure}......?startPeriod=1990-01&format=csv')
 OECD_EO = ('https://sdmx.oecd.org/public/rest/data/OECD.ECO.MAD,DSD_EO@DF_EO,/'
@@ -48,7 +49,9 @@ EUROSTAT = ('https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data
 STOXX = 'https://www.stoxx.com/document/Indices/Current/HistoricalData/h_{index}.txt'
 UA = {'User-Agent': 'Mozilla/5.0 (Arcium Data Hub)'}
 # how long after a month ends its figure is normally public
-LAG = {'WS_LONG_CPI': pd.Timedelta(days=45), 'WS_CBPOL': pd.Timedelta(days=1),
+# WS_TC (credit to the government, % of GDP, quarterly): out about 5.5 months after the quarter ends; stamps count
+# from the end of the quarter's first month, so two more months
+LAG = {'WS_LONG_CPI': pd.Timedelta(days=45), 'WS_CBPOL': pd.Timedelta(days=1), 'WS_TC': pd.Timedelta(days=61 + 168),
        'rates': pd.Timedelta(days=10), 'ppi': pd.Timedelta(days=35)}
 STOXX_CLOSE = pd.Timedelta(hours=18)
 _THROTTLE = {'bis': Throttle(1.0), 'oecd': Throttle(4.0), 'eurostat': Throttle(1.0), 'stoxx': Throttle(1.0),
@@ -217,7 +220,7 @@ class IntlConnector(SourceConnector):
         now = pd.Timestamp(datetime.now(timezone.utc))
         if key == 'bis':
             flow, k = str(params['flow']), str(params['key'])
-            s = parse_sdmx_csv(_get(BIS_URL.format(flow=flow, key=k), 'bis'))
+            s = parse_sdmx_csv(_get(BIS_URL.format(flow=flow, version=BIS_VERSION.get(flow, '1.0'), key=k), 'bis'))
             if s.empty:
                 raise RuntimeError(f'BIS has no observations for {flow}/{k}')
             return month_stamped(s, LAG.get(flow, pd.Timedelta(days=30)), now)

@@ -1,5 +1,5 @@
 {
- "_doc": "Economies of the global crisis flags (the Macro_Workbook Flags sheet). Series parts as the midend reads them: fred:ID[@yoy|ann|qoq_ann], price:SYMBOL, bis:FLOW.KEY, oecd:ISO3.MEASURE, eurostat:GEO, stoxx:INDEX, outlook:ISO3 (OECD GDP projection), putcall:RATIO, cbr:TENOR (Bank of Russia curve, t10 = 10 years); sahm \"computed\" = from unemployment; \"watch\": monitor-only (the yield curve and the crisis notes). Kept the same in datahub (hub_services/source_manager/databot/economies.json) and the midend (api/economies.json). \"index\": the headline stock index (the S&P 500 equivalent, Yahoo symbol, local currency) the flags and charts use; \"etf\" (the US-listed country fund) is used only where Yahoo has no index history.",
+ "_doc": "Economies of the global crisis flags (the Macro_Workbook Flags sheet). Series parts as the midend reads them: fred:ID[@yoy|ann|qoq_ann], price:SYMBOL, bis:FLOW.KEY, oecd:ISO3.MEASURE, eurostat:GEO, stoxx:INDEX, outlook:ISO3 (OECD GDP projection), putcall:RATIO, cbr:TENOR (Bank of Russia curve, t10 = 10 years); sahm \"computed\" = from unemployment; \"watch\": monitor-only (the yield curve and the crisis notes). Kept the same in datahub (hub_services/source_manager/databot/economies.json) and the midend (api/economies.json). \"index\": the headline stock index (the S&P 500 equivalent, Yahoo symbol, local currency) the flags and charts use; \"etf\" (the US-listed country fund) is used only where Yahoo has no index history. \"debt\": general government debt, % of GDP, quarterly (BIS total credit to the government, nominal or market value).",
  "regions": [
   "Global",
   "North America",
@@ -53,7 +53,8 @@
     "unemployment": "fred:UNRATE",
     "policy": "fred:DPCREDIT",
     "sahm": "fred:SAHMREALTIME",
-    "gdp_estimate": "fred:GDPNOW"
+    "gdp_estimate": "fred:GDPNOW",
+    "debt": "bis:WS_TC.Q.US.G.A.N.770.A"
    },
    "spreads": {
     "2yr − 3mo": "fred:DGS2 - fred:DGS3MO",
@@ -88,7 +89,8 @@
     "unemployment": "fred:LRHUTTTTCAM156S",
     "policy": "bis:WS_CBPOL.M.CA",
     "sahm": "computed",
-    "gdp_estimate": "outlook:CAN"
+    "gdp_estimate": "outlook:CAN",
+    "debt": "bis:WS_TC.Q.CA.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:CAN.IRLT - oecd:CAN.IR3TIB"
@@ -119,7 +121,8 @@
     "unemployment": "fred:LRHUTTTTMXM156S",
     "policy": "bis:WS_CBPOL.M.MX",
     "sahm": "computed",
-    "gdp_estimate": "outlook:MEX"
+    "gdp_estimate": "outlook:MEX",
+    "debt": "bis:WS_TC.Q.MX.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:MEX.IRLT - oecd:MEX.IR3TIB"
@@ -150,7 +153,8 @@
     "unemployment": "fred:LRUNTTTTBRM156S",
     "policy": "bis:WS_CBPOL.M.BR",
     "sahm": "computed",
-    "gdp_estimate": "outlook:BRA"
+    "gdp_estimate": "outlook:BRA",
+    "debt": "bis:WS_TC.Q.BR.G.A.N.770.A"
    },
    "vol": {
     "series": "fred:VXEWZCLS",
@@ -179,7 +183,8 @@
     "unemployment": "fred:LRHUTTTTCLM156S",
     "policy": "bis:WS_CBPOL.M.CL",
     "sahm": "computed",
-    "gdp_estimate": "outlook:CHL"
+    "gdp_estimate": "outlook:CHL",
+    "debt": "bis:WS_TC.Q.CL.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:CHL.IRLT - oecd:CHL.IR3TIB"
@@ -205,7 +210,8 @@
     "gdp": "fred:NGDPRSAXDCARQ@qoq_ann",
     "cpi": "bis:WS_LONG_CPI.M.AR.771",
     "policy": "bis:WS_CBPOL.M.AR",
-    "gdp_estimate": "outlook:ARG"
+    "gdp_estimate": "outlook:ARG",
+    "debt": "bis:WS_TC.Q.AR.G.A.N.770.A"
    },
    "vol": {
     "series": "fred:VXEEMCLS",
@@ -222,7 +228,8 @@
    "series": {
     "cpi": "bis:WS_LONG_CPI.M.CO.771",
     "policy": "bis:WS_CBPOL.M.CO",
-    "gdp_estimate": "outlook:COL"
+    "gdp_estimate": "outlook:COL",
+    "debt": "bis:WS_TC.Q.CO.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:COL.IRLT - oecd:COL.IR3TIB"
@@ -243,7 +250,8 @@
     "capacity": "fred:BSCURT02CNQ160S",
     "cpi": "bis:WS_LONG_CPI.M.CN.771",
     "policy": "bis:WS_CBPOL.M.CN",
-    "gdp_estimate": "outlook:CHN"
+    "gdp_estimate": "outlook:CHN",
+    "debt": "bis:WS_TC.Q.CN.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:CHN.IRLT - oecd:CHN.IR3TIB"
@@ -278,7 +286,8 @@
     "unemployment": "fred:LRHUTTTTJPM156S",
     "policy": "bis:WS_CBPOL.M.JP",
     "sahm": "computed",
-    "gdp_estimate": "outlook:JPN"
+    "gdp_estimate": "outlook:JPN",
+    "debt": "bis:WS_TC.Q.JP.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:JPN.IRLT - oecd:JPN.IR3TIB"
@@ -307,7 +316,8 @@
     "capacity": "fred:BSCURT02INQ160S",
     "cpi": "bis:WS_LONG_CPI.M.IN.771",
     "policy": "bis:WS_CBPOL.M.IN",
-    "gdp_estimate": "outlook:IND"
+    "gdp_estimate": "outlook:IND",
+    "debt": "bis:WS_TC.Q.IN.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:IND.IRLT - oecd:IND.IR3TIB"
@@ -338,7 +348,8 @@
     "unemployment": "fred:LRHUTTTTKRM156S",
     "policy": "bis:WS_CBPOL.M.KR",
     "sahm": "computed",
-    "gdp_estimate": "outlook:KOR"
+    "gdp_estimate": "outlook:KOR",
+    "debt": "bis:WS_TC.Q.KR.G.A.M.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:KOR.IRLT - oecd:KOR.IR3TIB"
@@ -394,7 +405,8 @@
     "cpi": "bis:WS_LONG_CPI.M.DE.771",
     "ppi": "eurostat:DE",
     "policy": "bis:WS_CBPOL.M.XM",
-    "gdp_estimate": "outlook:DEU"
+    "gdp_estimate": "outlook:DEU",
+    "debt": "bis:WS_TC.Q.DE.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:DEU.IRLT - oecd:DEU.IR3TIB"
@@ -421,7 +433,8 @@
    "series": {
     "cpi": "bis:WS_LONG_CPI.M.GB.771",
     "policy": "bis:WS_CBPOL.M.GB",
-    "gdp_estimate": "outlook:GBR"
+    "gdp_estimate": "outlook:GBR",
+    "debt": "bis:WS_TC.Q.GB.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:GBR.IRLT - oecd:GBR.IR3TIB"
@@ -452,7 +465,8 @@
     "cpi": "bis:WS_LONG_CPI.M.FR.771",
     "ppi": "eurostat:FR",
     "policy": "bis:WS_CBPOL.M.XM",
-    "gdp_estimate": "outlook:FRA"
+    "gdp_estimate": "outlook:FRA",
+    "debt": "bis:WS_TC.Q.FR.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:FRA.IRLT - oecd:FRA.IR3TIB"
@@ -480,7 +494,8 @@
     "cpi": "bis:WS_LONG_CPI.M.IT.771",
     "ppi": "eurostat:IT",
     "policy": "bis:WS_CBPOL.M.XM",
-    "gdp_estimate": "outlook:ITA"
+    "gdp_estimate": "outlook:ITA",
+    "debt": "bis:WS_TC.Q.IT.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:ITA.IRLT - oecd:ITA.IR3TIB"
@@ -508,7 +523,8 @@
     "cpi": "bis:WS_LONG_CPI.M.ES.771",
     "ppi": "eurostat:ES",
     "policy": "bis:WS_CBPOL.M.XM",
-    "gdp_estimate": "outlook:ESP"
+    "gdp_estimate": "outlook:ESP",
+    "debt": "bis:WS_TC.Q.ES.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:ESP.IRLT - oecd:ESP.IR3TIB"
@@ -535,7 +551,8 @@
    "series": {
     "cpi": "bis:WS_LONG_CPI.M.SA.771",
     "policy": "bis:WS_CBPOL.M.SA",
-    "gdp_estimate": "outlook:SAU"
+    "gdp_estimate": "outlook:SAU",
+    "debt": "bis:WS_TC.Q.SA.G.A.N.770.A"
    },
    "export": {
     "series": "price:BZ=F",
@@ -646,7 +663,8 @@
    "series": {
     "cpi": "bis:WS_LONG_CPI.M.RU.771",
     "policy": "bis:WS_CBPOL.M.RU",
-    "gdp_estimate": "outlook:RUS"
+    "gdp_estimate": "outlook:RUS",
+    "debt": "bis:WS_TC.Q.RU.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "cbr:t10 - cbr:t0_25"
@@ -672,7 +690,8 @@
    "series": {
     "cpi": "bis:WS_LONG_CPI.M.NO.771",
     "policy": "bis:WS_CBPOL.M.NO",
-    "gdp_estimate": "outlook:NOR"
+    "gdp_estimate": "outlook:NOR",
+    "debt": "bis:WS_TC.Q.NO.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:NOR.IRLT - oecd:NOR.IR3TIB"
@@ -695,7 +714,8 @@
    "series": {
     "cpi": "bis:WS_LONG_CPI.M.AU.771",
     "policy": "bis:WS_CBPOL.M.AU",
-    "gdp_estimate": "outlook:AUS"
+    "gdp_estimate": "outlook:AUS",
+    "debt": "bis:WS_TC.Q.AU.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:AUS.IRLT - oecd:AUS.IR3TIB"
@@ -718,7 +738,8 @@
    "series": {
     "cpi": "bis:WS_LONG_CPI.M.ZA.771",
     "policy": "bis:WS_CBPOL.M.ZA",
-    "gdp_estimate": "outlook:ZAF"
+    "gdp_estimate": "outlook:ZAF",
+    "debt": "bis:WS_TC.Q.ZA.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:ZAF.IRLT - oecd:ZAF.IR3TIB"
@@ -795,7 +816,8 @@
    "series": {
     "cpi": "bis:WS_LONG_CPI.M.ID.771",
     "policy": "bis:WS_CBPOL.M.ID",
-    "gdp_estimate": "outlook:IDN"
+    "gdp_estimate": "outlook:IDN",
+    "debt": "bis:WS_TC.Q.ID.G.A.N.770.A"
    },
    "spreads": {
     "10yr − 3mo": "oecd:IDN.IRLT - oecd:IDN.IR3TIB"
