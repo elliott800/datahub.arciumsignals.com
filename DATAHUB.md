@@ -3,6 +3,11 @@
 The Data Hub records market, economic and company data, keeps it point-in-time, and hands it to the trading
 systems as dataframes. It has four parts.
 
+The Data Hub is a **midend project** (owner, 2026-12-02): with arcium_midend (the contract, the service registry and
+the Data Hub API at api.arciumsignals.com) it makes up the midend layer between the backend and the site. What the
+site shows that has to be calculated is recorded here by the Data Hub bot (the `datahub` connection) on a schedule,
+stored in the warehouse, and served by the API; the site only displays it.
+
 | Part | What it is | Where you use it |
 |---|---|---|
 | **Sources** | The APIs data comes from: OANDA, Yahoo, SEC EDGAR, FRED, Webull, CFTC. | Settings (`hub_services/source_manager/source_manager.settings`), credentials on the site. |

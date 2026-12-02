@@ -2764,6 +2764,42 @@
     },
     {
       "connection": "datahub",
+      "key": "seasonaltable",
+      "mode": "update",
+      "description": "The Macro Cycle tab's seasonal table (sector table and seasonal charts), one row a day at 00:00 Rome; the midend serves it (GET /v1/macro/snapshot/seasonals) (owner, Dec 2 2026)",
+      "grid": {
+        "ticker": [
+          "AAL",
+          "DAL",
+          "UAL",
+          "CCL",
+          "RCL",
+          "NCLH",
+          "CL=F",
+          "NG=F",
+          "RB=F",
+          "HO=F",
+          "HG=F",
+          "SPY",
+          "XLY",
+          "XLK",
+          "XLC",
+          "XLF",
+          "XLI",
+          "XLB",
+          "XLE",
+          "XLRE",
+          "XLU",
+          "XLV",
+          "XLP"
+        ],
+        "session": [
+          "rome_midnight"
+        ]
+      }
+    },
+    {
+      "connection": "datahub",
       "key": "crisisflags",
       "mode": "update",
       "grid": {

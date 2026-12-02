@@ -9,6 +9,9 @@ connection: datahub (the Data Hub's own processing)
   key: crisisflags {economy} -> frames crisis_flags/<economy>/flags and /notes: the global crisis flags (the
                          Macro_Workbook Flags sheet) for one economy, one row per weekday over the last two years,
                          each from what was public that day (databot/crisis_flags.py, economies in economies.json)
+  key: seasonaltable {ticker} -> frame seasonal_table/<ticker>: the Macro Cycle tab's seasonal table for one
+                         instrument, one row a day stamped at 00:00 Rome (session rome_midnight): month stats over the
+                         completed years, this year's months so far, year to date (databot/seasonal_table.py)
 
 Reads, for one stock: its EDGAR financials (sec_edgar facts), its daily closes (Webull, else Yahoo), the market's
 daily closes (SPY) and the 10-year Treasury yield (FRED DGS10). Writes the reference series hub_services/
@@ -25,7 +28,8 @@ from datetime import datetime, timezone
 import pandas as pd
 
 from hub_services.source_manager.broker.base import KeySpec, SourceConnector
-from hub_services.source_manager.databot import crisis_flags, estimates, filing_ticks, seasonals, stats
+from hub_services.source_manager import market_hours
+from hub_services.source_manager.databot import crisis_flags, estimates, filing_ticks, seasonal_table, seasonals, stats
 
 CLOSE_UTC = pd.Timedelta(hours=21)        # a daily bar's close is known after 4 pm New York
 PRICE_HOOKS = ('webull_stocks.stocks.candles.D.{t}', 'webull_stocks.etfs.candles.D.{t}',
@@ -65,6 +69,33 @@ def _closes(ticker: str) -> pd.Series:
     idx = pd.DatetimeIndex([pd.Timestamp(r['ts']).tz_convert('UTC').normalize() + CLOSE_UTC for r in rows])
     s = pd.Series([float(r['close']) for r in rows], index=idx, dtype='float64')
     return s[~s.index.duplicated(keep='last')]
+
+
+def _closes_spliced(symbol: str) -> list[list]:
+    """[[ms, close], ...] of the freshest enabled daily source, with earlier years another source stored (Yahoo's full
+    history, kept after Webull took over) spliced in front: the closes the midend serves the site's charts."""
+    pg = _pg()
+    with pg.conn() as c:
+        found = c.execute("""
+            SELECT s.series_id, s.first_ts FROM wh_series s JOIN wh_hooks h ON h.hook_id = s.hook_id
+            WHERE s.store = 'ohlcv' AND h.key LIKE '%%candles' AND h.params->>'data_rate' = 'D'
+              AND (upper(h.params->>'instrument') = %s OR upper(h.params->>'ticker') = %s)
+            ORDER BY h.enabled DESC, date_trunc('day', s.last_ts) DESC NULLS LAST, s.n_rows DESC NULLS LAST""",
+            (symbol, symbol)).fetchall()
+        if not found:
+            return []
+
+        def bars(sid):
+            rows = c.execute('SELECT ts, close FROM wh_ohlcv WHERE series_id = %s ORDER BY ts', (sid,)).fetchall()
+            return [[int(pd.Timestamp(r['ts']).timestamp() * 1000), float(r['close'])]
+                    for r in rows if r['close'] is not None]
+
+        s = found[0]
+        pts = bars(s['series_id'])
+        early = [o for o in found[1:] if o['first_ts'] and s['first_ts'] and o['first_ts'] < s['first_ts']]
+        if pts and early:
+            pts = seasonal_table.splice_history(pts, bars(min(early, key=lambda o: o['first_ts'])['series_id']))
+    return pts
 
 
 def _facts(ticker: str) -> dict:
@@ -234,7 +265,15 @@ class DataBotConnector(SourceConnector):
                         'closes public then: monthly / quarterly / weekday return stats (n, share up, mean, median, std, '
                         'min, max), the month, quarter and year-to-date returns, and a summary (skew, kurtosis, best and '
                         'worst month, share of up years, 12-month fractal efficiency). One row a month.',
-            path='seasonals/{ticker}')}
+            path='seasonals/{ticker}'),
+            'seasonaltable': KeySpec(
+            output_kind='frame', params={'ticker': str}, optional={'session': str}, incremental=False,
+            default_interval=24 * 3600,
+            description="The Macro Cycle tab's seasonal table for one instrument, one row a day stamped at 00:00 Rome "
+                        '(run it with session rome_midnight): for each calendar month over the completed years the '
+                        "share of up years, mean, std, min, max and years; this year's monthly returns so far, the "
+                        'month still running, year to date and the average year to date.',
+            path='seasonal_table/{ticker}')}
 
     @classmethod
     def growth_per_year(cls, key: str, params: dict) -> float | None:
@@ -245,6 +284,8 @@ class DataBotConnector(SourceConnector):
             return 261.0    # one row a weekday
         if key == 'estimates':
             return 4.0      # one row per quarterly announcement
+        if key == 'seasonaltable':
+            return 365.0    # one row a day
         if key == 'seasonals':
             return 12.0     # one row a month     # a Form 4 field: about 60 insider filings a year (8-K fields fewer)
         return 252.0        # a daily stats field (the quarterly fields add 4)
@@ -269,6 +310,12 @@ class DataBotConnector(SourceConnector):
             if not out:
                 raise RuntimeError(f'{ticker}: under two years of monthly closes recorded')
             return out
+        if key == 'seasonaltable':
+            stamp = market_hours.last_rome_midnight()           # the day's row, whenever in the day it runs
+            out = seasonal_table.row(_closes_spliced(ticker), stamp.date())
+            if out is None:
+                raise RuntimeError(f'{ticker}: under two completed years of daily closes recorded')
+            return pd.DataFrame([out], index=pd.DatetimeIndex([stamp.astimezone(timezone.utc)], name='available'))
         if key == 'crisisflags':
             code = str(params['economy']).upper()
             econ = next((e for e in economies() if e['code'] == code), None)

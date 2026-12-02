@@ -5,6 +5,8 @@
     us_close     once per trading day, at the end of the US session: AFTER_CLOSE after the close (16:15, or 13:15
                  on half days). A hook is due from then until the next session opens, so one that missed it (the
                  hub was down) still records that day's end-of-day data before the next open.
+    rome_midnight  once a day at 00:00 Europe/Rome (Vatican time): after the US close and before the next US open,
+                 inside the futures' daily break. Always due; after a run the next is the next 00:00 Rome.
 
 seconds_until_open(session) is 0 while a hook may run (the session is open; for us_close, its end-of-day window;
 always for no / an unknown session), else the seconds until it may, so the scheduler sleeps the hook until then.
@@ -17,6 +19,7 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 NY = ZoneInfo('America/New_York')
+ROME = ZoneInfo('Europe/Rome')
 OPEN, CLOSE, HALF_CLOSE = time(9, 30), time(16, 0), time(13, 0)
 AFTER_CLOSE = timedelta(minutes=15)            # quotes settle after the closing auction
 
@@ -89,8 +92,22 @@ def seconds_until_open(session: str | None, now: datetime | None = None) -> int:
     return max(1, int((nxt - t).total_seconds()))
 
 
+def last_rome_midnight(now: datetime | None = None) -> datetime:
+    """The most recent 00:00 Rome at or before `now` (tz-aware)."""
+    t = (now or datetime.now(ROME)).astimezone(ROME)
+    return datetime.combine(t.date(), time(0, 0), tzinfo=ROME)
+
+
+def next_rome_midnight(now: datetime | None = None) -> datetime:
+    """The next 00:00 Rome after `now` (a calendar day on, so summer-time changes keep it at midnight)."""
+    return datetime.combine(last_rome_midnight(now).date() + timedelta(days=1), time(0, 0), tzinfo=ROME)
+
+
 def seconds_until_next(session: str | None, now: datetime | None = None) -> int | None:
     """After a run: the seconds until the next one is due (None: the hook's interval applies)."""
+    if session == 'rome_midnight':
+        t = now or datetime.now(ROME)
+        return max(60, int((next_rome_midnight(t) - t.astimezone(ROME)).total_seconds()))
     if session != 'us_close':
         return None
     t = (now or datetime.now(NY)).astimezone(NY)
