@@ -12,7 +12,7 @@ Each contract is fetched once; contracts still trading are fetched again when th
     python hub_services/scanners/options_eod_backfill.py run [--minutes N]    work the queue (Ctrl-C safe)
     python hub_services/scanners/options_eod_backfill.py status               progress
 
-Credentials: the 'massive' connection's key. Data: $OPTIONS_EOD_DB (default <site>/persist/options_eod/eod.sqlite).
+Credentials: the 'massive' connection's key. Data: $OPTIONS_EOD_DB (default persist/options_eod/eod.sqlite beside the hub checkout).
 """
 from __future__ import annotations
 
@@ -49,9 +49,9 @@ UNIVERSE = list(dict.fromkeys(PRIORITY + DOW30 + NASDAQ100))
 
 
 def db_path() -> str:
-    from hub_services.common import paths
-    return os.environ.get('OPTIONS_EOD_DB') or os.path.join(os.path.dirname(paths.SITE_DIR), 'persist',
-                                                             'options_eod', 'eod.sqlite')
+    app = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))      # the hub checkout
+    return os.environ.get('OPTIONS_EOD_DB') or os.path.join(os.path.dirname(app), 'persist', 'options_eod',
+                                                             'eod.sqlite')
 
 
 def db() -> sqlite3.Connection:
