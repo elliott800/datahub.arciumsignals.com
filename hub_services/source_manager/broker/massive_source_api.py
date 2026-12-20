@@ -17,12 +17,11 @@ from datetime import date, datetime, timedelta
 import pandas as pd
 
 from hub_services.source_manager.broker.base import KeySpec, SourceConnector
-from hub_services.source_manager.broker.http_util import Throttle, get_json
 
 BASE = 'https://api.massive.com'
 AGGS = BASE + '/v2/aggs/ticker/{ticker}/range/1/day/{start}/{end}'
 HISTORY_DAYS = 730                       # the free plans' 2 years
-_THROTTLE = Throttle(12.5)               # 5 requests a minute on the free plans
+EOD_CALLS_PER_RUN = 24                # 24 calls = about 5 minutes of the shared 5-a-minute budget
 COLS = {'o': 'open', 'h': 'high', 'l': 'low', 'c': 'close', 'v': 'volume', 'vw': 'vwap', 'n': 'trades'}
 
 
@@ -55,9 +54,20 @@ class MassiveConnector(SourceConnector):
                                     description='Daily bars for one US stock (up to 2 years on the free plan).', **bar),
             'options.daily': KeySpec(params={'contract': str}, path='options/massive/{contract}/D',
                                      description='Daily bars for one option contract, e.g. O:NVDA270122C00140000.',
-                                     **bar)}
+                                     **bar),
+            'options.eod': KeySpec(output_kind='frames', params={'ticker': str}, incremental=True,
+                                   default_interval=6 * 3600, path='options/massive_eod/{ticker}',
+                                   description='Two years of daily bars for one underlying\'s option chain, near the '
+                                               'money first, then wider strikes; each run spends at most '
+                                               f'{EOD_CALLS_PER_RUN} calls and picks up where the last stopped. '
+                                               'Progress and the full history: persist/options_eod/eod.sqlite.')}
 
     def fetch(self, key: str, params: dict, since: datetime | None):
+        if key == 'options.eod':
+            from hub_services.scanners import options_eod_backfill as eod
+            api = eod.Api(self.credentials['api_key'], max_calls=EOD_CALLS_PER_RUN)
+            got = eod.work_ticker(eod.db(), api, params['ticker'].upper(), date.today())
+            return {contract.replace(':', '_'): bars_frame(rows) for contract, rows in got.items() if rows}
         if key == 'stocks.daily':
             ticker = params['ticker'].upper()
         elif key == 'options.daily':
@@ -73,13 +83,9 @@ class MassiveConnector(SourceConnector):
         start = (since.date() - timedelta(days=3)) if since else end - timedelta(days=HISTORY_DAYS)
         url = AGGS.format(ticker=ticker, start=start.isoformat(), end=end.isoformat())
         q = {'adjusted': 'true', 'sort': 'asc', 'limit': 50000, 'apiKey': self.credentials['api_key']}
-        results: list[dict] = []
-        while url:
-            got = get_json(url, q, timeout=60, throttle=_THROTTLE)
-            results += got.get('results') or []
-            url = got.get('next_url')
-            q = {'apiKey': self.credentials['api_key']}
-        return results
+        from hub_services.scanners import options_eod_backfill as eod     # one shared 5-a-minute pace
+        q.pop('apiKey')
+        return eod.Api(self.credentials['api_key']).pages(url, q)
 
 
 def register(registry) -> None:
