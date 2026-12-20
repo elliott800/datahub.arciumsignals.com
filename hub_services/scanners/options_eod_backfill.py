@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from hub_services.common import pg  # noqa: E402
 
 BASE = 'https://api.massive.com'
-SPACING = 12.5                       # seconds between calls: 5 a minute
+SPACING = 0.25                       # paid Options plans: no call limit; stay polite
 HISTORY_DAYS = 730
 WINDOW_DAYS = 35
 

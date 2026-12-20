@@ -55,6 +55,12 @@ class MassiveConnector(SourceConnector):
             'options.daily': KeySpec(params={'contract': str}, path='options/massive/{contract}/D',
                                      description='Daily bars for one option contract, e.g. O:NVDA270122C00140000.',
                                      **bar),
+            'options.flatfiles': KeySpec(output_kind='frames', params={}, incremental=True, default_interval=3 * 3600,
+                                         path='options/massive_flatfiles',
+                                         description='Every strike of every option contract on the names the hub '
+                                                     'watches (DIA, QQQ, liquid-options lists, tracked ETFs), one '
+                                                     'Flat Files day at a time: 2 years back, then each new day. '
+                                                     'Rows: hub table wh_massive_options_eod.'),
             'options.eod': KeySpec(output_kind='frames', params={'ticker': str}, incremental=True,
                                    default_interval=6 * 3600, path='options/massive_eod/{ticker}',
                                    description='Two years of daily bars for one underlying\'s option chain, near the '
@@ -63,6 +69,10 @@ class MassiveConnector(SourceConnector):
                                                'Progress: hub tables wh_massive_eod_*.')}
 
     def fetch(self, key: str, params: dict, since: datetime | None):
+        if key == 'options.flatfiles':
+            from hub_services.source_manager.broker import massive_flatfiles as ff
+            ff.load_days(self.credentials, date.today())
+            return {}
         if key == 'options.eod':
             from hub_services.scanners import options_eod_backfill as eod
             api = eod.Api(self.credentials['api_key'], max_calls=EOD_CALLS_PER_RUN)
