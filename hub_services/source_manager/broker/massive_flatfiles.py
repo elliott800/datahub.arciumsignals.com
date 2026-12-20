@@ -109,6 +109,37 @@ def watched(c) -> set[str]:
     return names | set(EXTRA)
 
 
+def stock_bars(api_key: str, unds: set[str], today: date, log=print) -> None:
+    """Daily bars of every watched underlying into wh_massive_eod_stock (2 years once, then the last week)."""
+    from datetime import timedelta
+    from hub_services.common import pg
+    from hub_services.scanners import options_eod_backfill as eod
+    eod.ensure_schema()
+    with pg.conn() as c:
+        c.execute('ALTER TABLE wh_massive_eod_stock ADD COLUMN IF NOT EXISTS open double precision')
+        c.execute('ALTER TABLE wh_massive_eod_stock ADD COLUMN IF NOT EXISTS volume double precision')
+        last = {r['ticker']: r['d'] for r in c.execute(
+            'SELECT ticker, max(day) AS d FROM wh_massive_eod_stock GROUP BY ticker')}
+    api = eod.Api(api_key)
+    for t in sorted(unds):
+        have = last.get(t)
+        if have and (today - have).days <= 1:
+            continue
+        try:
+            rows = eod.day_bars(api, t, (have - timedelta(days=7)) if have else today - timedelta(days=HISTORY_DAYS),
+                                today)
+        except RuntimeError as exc:
+            log(f'massive stock {t}: {exc}')
+            continue
+        with pg.conn() as c:
+            with c.cursor() as cur:
+                cur.executemany("""INSERT INTO wh_massive_eod_stock (ticker, day, open, high, low, close, volume)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (ticker, day) DO UPDATE SET open=EXCLUDED.open,
+                    high=EXCLUDED.high, low=EXCLUDED.low, close=EXCLUDED.close, volume=EXCLUDED.volume""",
+                                [(t, eod.ny_day(b['t']), b.get('o'), b.get('h'), b.get('l'), b.get('c'), b.get('v'))
+                                 for b in rows])
+
+
 def load_days(creds: dict, today: date, log=print) -> int:
     """Load the missing trading days, oldest first, at most DAYS_PER_RUN. Returns rows written."""
     from datetime import timedelta
@@ -120,6 +151,8 @@ def load_days(creds: dict, today: date, log=print) -> int:
         c.execute(SCHEMA)
         unds = watched(c)
         done = {r['day'] for r in c.execute('SELECT day FROM wh_massive_options_days')}
+    if creds.get('api_key'):
+        stock_bars(creds['api_key'], unds, today, log)
     todo = [today - timedelta(days=i) for i in range(HISTORY_DAYS, 0, -1)]
     todo = [d for d in todo if d.weekday() < 5 and d not in done][:DAYS_PER_RUN]
     total = 0
