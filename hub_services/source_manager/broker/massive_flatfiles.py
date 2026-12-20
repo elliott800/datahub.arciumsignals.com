@@ -88,6 +88,8 @@ HISTORY_DAYS = 730
 DAYS_PER_RUN = 15                 # files per run (each run commits day by day, so a stop loses nothing)
 # Watched names that are in neither the DIA nor QQQ list (the straddle scanner's universe).
 EXTRA = ('SPCX SNDK LITE STX NBIS MRNA WDC CRWV RKLB ALAB MPWR TER').split()
+# Index option roots (VIX monthlies and VIXW weeklies). Recorded for options only: an index has no stock bars.
+INDEX_ROOTS = ('VIX', 'VIXW')
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS wh_massive_options_eod (
   underlying text NOT NULL, expiry date NOT NULL, side "char" NOT NULL, strike real NOT NULL, day date NOT NULL,
@@ -106,7 +108,7 @@ def watched(c) -> set[str]:
     names |= {r['t'].upper() for r in c.execute(
         "SELECT DISTINCT params->>'instrument' AS t FROM wh_hooks WHERE key='etfs.candles' AND enabled "
         "AND params->>'instrument' IS NOT NULL")}
-    return names | set(EXTRA)
+    return names | set(EXTRA) | set(INDEX_ROOTS)
 
 
 def stock_bars(api_key: str, unds: set[str], today: date, log=print) -> None:
@@ -121,7 +123,7 @@ def stock_bars(api_key: str, unds: set[str], today: date, log=print) -> None:
         last = {r['ticker']: r['d'] for r in c.execute(
             'SELECT ticker, max(day) AS d FROM wh_massive_eod_stock GROUP BY ticker')}
     api = eod.Api(api_key)
-    for t in sorted(unds):
+    for t in sorted(unds - set(INDEX_ROOTS)):
         have = last.get(t)
         if have and (today - have).days <= 1:
             continue
