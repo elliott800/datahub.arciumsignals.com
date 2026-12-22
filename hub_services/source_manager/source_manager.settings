@@ -1,9 +1,9 @@
 {
   "poll_tick_seconds": 1.0,
-  "max_workers": 24,
+  "max_workers": 6,
   "connection_workers": {
-    "default": 3,
-    "oanda_practice": 16,
+    "default": 2,
+    "oanda_practice": 4,
     "webull": 1,
     "webull_stocks": 1
   },
@@ -226,7 +226,8 @@
         "VUG",
         "VTV",
         "COPX",
-        "JNK"
+        "JNK",
+        "TQQQ"
       ]
     },
     "Global macro funds": {
