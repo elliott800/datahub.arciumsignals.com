@@ -45,12 +45,6 @@ CONTROLLER_DIR = (_settings_dir('controller_dir') or _find_up('arcium_controller
 SEED_LIBRARY_DIR = _settings_dir('seed_library_dir') or os.path.join(CONTROLLER_DIR, 'seed_library')
 
 
-def setup_sys_path() -> None:
-    import sys
-    if ROOT not in sys.path:
-        sys.path.insert(0, ROOT)
-
-
 def load_json(path: str, default=None):
     try:
         with open(path, encoding='utf-8-sig') as f:

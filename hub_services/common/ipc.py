@@ -14,8 +14,6 @@ from datetime import datetime, timezone
 from hub_services.common import pg
 from hub_services.common.pg import Jsonb
 
-STALE_AFTER_SECONDS = 120
-
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)

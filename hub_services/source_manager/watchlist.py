@@ -122,24 +122,6 @@ def fund_top(fund: str, n: int, connection: str = 'holdings') -> list[str]:
     return out
 
 
-def sync_funds(funds: list[str]) -> dict:
-    """Make the 'fund:X' tags match the funds' latest holdings: new members are added, stocks
-    a fund no longer holds lose that tag (and leave if nothing else keeps them)."""
-    members = fund_members()
-    added = dropped = 0
-    for fund in funds:
-        if fund not in members:
-            continue                      # holdings not fetched yet: change nothing
-        tag = f'fund:{fund}'
-        added += add(sorted(members[fund]), tag, by='holdings')
-        with pg.conn() as c:
-            stale = [r['symbol'] for r in c.execute(
-                "SELECT symbol FROM wh_watchlist WHERE %s::text = ANY(sources) AND NOT (symbol = ANY(%s::text[]))",
-                (tag, sorted(members[fund]))).fetchall()]
-        dropped += remove(stale, tag) if stale else 0
-    return {'added': added, 'dropped': dropped, 'funds_with_holdings': sorted(members)}
-
-
 def listing(limit: int = 5000) -> list[dict]:
     with pg.conn() as c:
         return c.execute("SELECT symbol, sources, kind, stage, note, added_at, updated_at FROM wh_watchlist "

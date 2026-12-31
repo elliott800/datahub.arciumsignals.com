@@ -24,10 +24,6 @@ def conn():
     return psycopg.connect(paths.database_url(), row_factory=dict_row)
 
 
-def pg_enabled() -> bool:
-    return True
-
-
 def ensure_schema() -> None:
     global _schema_ready
     if _schema_ready:

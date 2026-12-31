@@ -92,11 +92,6 @@ def set_data_path(hook_id: str, data_path: str) -> None:
         c.execute(f"UPDATE {pg.tbl('hooks')} SET data_path = %s WHERE hook_id = %s", (data_path, hook_id))
 
 
-def set_connection_error(name: str, error: str | None) -> None:
-    with pg.conn() as c:
-        c.execute(f"UPDATE {pg.tbl('connections')} SET last_error = %s WHERE connection_name = %s", (error, name))
-
-
 def get_connection(name: str) -> dict | None:
     with pg.conn() as c:
         return c.execute(f"SELECT * FROM {pg.tbl('connections')} WHERE connection_name=%s",

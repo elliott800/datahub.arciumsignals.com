@@ -59,8 +59,6 @@ DIRECTION = {'yield_curve': 1, 'gdp_growth': 1, 'gdp_estimate': 1, 'capacity': 1
              'vol_change': -1, 'put_call': 1, 'export_move': 1}
 NOTES = [('rating', 'Rating'), ('rating_prev', 'Previous'), ('quake', 'Quake'), ('outbreak', 'Outbreak'),
          ('conflict', 'War'), ('news', 'News')]
-STATUS = {1.0: 'Bullish', 0.0: 'Neutral', -1.0: 'Watch', -2.0: 'Crisis warning', 2.0: 'Monitoring'}
-WATCH_CHECKS = ('yield_curve',)            # the only check a monitor-only economy keeps
 STALE_MACRO = pd.Timedelta(days=365)       # a monthly / quarterly figure older than this is not current
 STALE_DAILY = pd.Timedelta(days=10)        # a daily market series that stopped this long ago is not current
 LETTERS = ['AAA', 'AA+', 'AA', 'AA-', 'A+', 'A', 'A-', 'BBB+', 'BBB', 'BBB-', 'BB+', 'BB', 'BB-', 'B+', 'B', 'B-',
@@ -107,33 +105,6 @@ def rank(history: pd.Series, value, min_obs: int = 30):
         return None
     a = h.to_numpy()
     return float(((a < value).sum() + 0.5 * (a == value).sum()) / len(a))
-
-
-def larger_move(px, days):
-    s = _s(px)
-    if len(s) < 2:
-        return None
-    w = s.iloc[-(days + 1):]
-    up, down = float(s.iloc[-1] / w.min() - 1), float(s.iloc[-1] / w.max() - 1)
-    return up if up >= -down else down
-
-
-def rise_from_low(px, days):
-    s = _s(px)
-    return float(s.iloc[-1] / s.iloc[-days:].min() - 1) if len(s) >= 2 else None
-
-
-def percentile_of_last(x):
-    s = _s(x)
-    if len(s) < 30:
-        return None
-    cur = s.iloc[-1]
-    return float(((s < cur).sum() + 0.5 * (s == cur).sum()) / len(s))
-
-
-def change_over(x, days):
-    s = _s(x)
-    return float(s.iloc[-1] / s.iloc[-1 - days] - 1) if len(s) > days else None
 
 
 def sahm_from(unemployment) -> pd.Series:
@@ -189,12 +160,6 @@ def upto(s: pd.Series, asof: pd.Timestamp) -> pd.Series:
     if s is None or s.empty:
         return pd.Series(dtype='float64')
     return s.iloc[:s.index.searchsorted(asof, side='right')]
-
-
-def fresh(s: pd.Series, asof: pd.Timestamp, stale=STALE_DAILY) -> pd.Series:
-    """The history up to asof, or empty when its last point is stale."""
-    h = upto(s, asof)
-    return h if len(h) and asof - h.index[-1] <= stale else pd.Series(dtype='float64')
 
 
 # ── notes ────────────────────────────────────────────────────────────────────────────────────────────────────────────

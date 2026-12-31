@@ -41,10 +41,6 @@ def _close(d: date) -> time:
     return HALF_CLOSE if d in HALF_DAYS else CLOSE
 
 
-def is_open(session: str | None, now: datetime | None = None) -> bool:
-    return seconds_until_open(session, now) == 0
-
-
 def _next_trading_day(d: date) -> date:
     d += timedelta(days=1)
     while not _trading_day(d):
