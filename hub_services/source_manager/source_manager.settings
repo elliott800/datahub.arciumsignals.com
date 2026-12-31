@@ -282,7 +282,7 @@
   },
   "trackers": {
     "_doc": "Each tracker's categories are named after the funds they track and are made once from here; after that edit them with the hub commands tracker_add / tracker_remove (whole watchlists, top-N holdings or single symbols). holdings: all = every holding, N = the N largest by weight; fund: true = the fund's own symbol.",
-    "_options": "Owner, Nov 28 2026: options are recorded once a day at the end of the US session (16:15 New York, 13:15 on half days; session us_close), for the Dow 30 and the Nasdaq 100 members and the tracked funds: every expiry 4 days to 2 years out, the 30 strikes below and the 30 above spot. Stored compactly in wh_options. (Nov 16: a 4-hour tier of the nearest 3 expiries is retired.)",
+    "_options": "Owner, Dec 31 2026: Yahoo records every expiry and every strike once a day at the US close for the Dow 30, the Nasdaq 100 and every hub ETF with listed options (category All ETFs); Massive Flat Files gave the 2-year day-bar history (wh_massive_options_eod, 2024-12-20 on) and Yahoo carries on from its last day. Earlier: Owner, Nov 28 2026: options are recorded once a day at the end of the US session (16:15 New York, 13:15 on half days; session us_close), for the Dow 30 and the Nasdaq 100 members and the tracked funds: every expiry 4 days to 2 years out, the 30 strikes below and the 30 above spot. Stored compactly in wh_options. (Nov 16: a 4-hour tier of the nearest 3 expiries is retired.)",
     "Options": {
       "record": {
         "connection": "yahoo",
@@ -291,9 +291,6 @@
         "every": 86400,
         "params": {
           "expiries": "eod",
-          "min_days": 4,
-          "max_days": 730,
-          "strikes": 30,
           "session": "us_close"
         }
       },
@@ -322,6 +319,63 @@
             "QQQ"
           ],
           "description": "The Dow and Nasdaq 100 funds themselves (their holdings are the DIA and QQQ categories)"
+        },
+        "All ETFs": {
+          "symbols": [
+            "ACWI",
+            "ARGT",
+            "COLO",
+            "COPX",
+            "CPER",
+            "DBC",
+            "DIA",
+            "ECH",
+            "EIDO",
+            "EPU",
+            "EWA",
+            "EWC",
+            "EWG",
+            "EWI",
+            "EWJ",
+            "EWP",
+            "EWQ",
+            "EWT",
+            "EWU",
+            "EWW",
+            "EWY",
+            "EWZ",
+            "EZA",
+            "GLD",
+            "HYG",
+            "INDA",
+            "IWO",
+            "IYT",
+            "JNK",
+            "KSA",
+            "MCHI",
+            "NORW",
+            "QQQ",
+            "SPY",
+            "TLT",
+            "TQQQ",
+            "UAE",
+            "USO",
+            "UUP",
+            "VTV",
+            "VUG",
+            "XLB",
+            "XLC",
+            "XLE",
+            "XLF",
+            "XLI",
+            "XLK",
+            "XLP",
+            "XLRE",
+            "XLU",
+            "XLV",
+            "XLY"
+          ],
+          "description": "Every ETF the hub records bars for that has listed options (KWT and QAT have none)"
         }
       }
     }
