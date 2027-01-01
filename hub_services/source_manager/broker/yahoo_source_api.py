@@ -356,9 +356,10 @@ class OptionsApi(SubApi):
                                + (f' {min_days}-{max_days} days out' if min_days or max_days else ''))
         fetched = pd.Timestamp(datetime.now(timezone.utc)).floor('s')
         hist = _call(lambda: t.history(period='5d', interval='1d', auto_adjust=False, actions=False))
-        if hist is None or hist.empty:
+        closes = hist['Close'].dropna() if hist is not None and not hist.empty else pd.Series(dtype=float)
+        if closes.empty:      # a holiday or pre-open run lists today with no close: use the last real one
             raise RuntimeError(f'yahoo returned no price for {symbol}')
-        out: dict = {'spot': pd.DataFrame({'close': [float(hist['Close'].iloc[-1])]},
+        out: dict = {'spot': pd.DataFrame({'close': [float(closes.iloc[-1])]},
                                           index=pd.DatetimeIndex([fetched], name='fetched'))}
         for exp in expiries:
             chain = _call(lambda: t.option_chain(exp))
