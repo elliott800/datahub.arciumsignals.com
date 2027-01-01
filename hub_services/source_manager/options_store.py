@@ -85,3 +85,61 @@ def write(hook_id: str, out: dict, ticker: str | None = None) -> int:
                        last_ts = GREATEST(last_ts, %s) WHERE series_id = %s
             """, (inserted, ts, ts, sid))
     return inserted
+
+
+# ── wh_options_daily: one daily option history per contract (owner, Dec 31 2026) ────────────────────────
+# Massive Flat Files day bars (wh_massive_options_eod) up to the last day Massive loaded, then Yahoo's closing
+# snapshots (wh_options, the last snapshot of each New York day) after it. Only the Options tracker's names: the
+# Dow 30, the Nasdaq 100 and the ETFs (lists 'Options: ...', their symbols and the fund lists they point to).
+# source says which feed a row came from. Massive rows have open/high/low/close/trades, spot is the underlying's
+# close (wh_massive_eod_stock); Yahoo rows have close = last trade, bid/ask, open interest, iv and greeks.
+DAILY_VIEW = """
+CREATE TABLE IF NOT EXISTS wh_massive_options_eod (
+  underlying text NOT NULL, expiry date NOT NULL, side "char" NOT NULL, strike real NOT NULL, day date NOT NULL,
+  open real, high real, low real, close real, volume real, trades integer,
+  PRIMARY KEY (underlying, day, expiry, side, strike));
+CREATE TABLE IF NOT EXISTS wh_massive_options_days (
+  day date PRIMARY KEY, rows integer NOT NULL, underlyings integer NOT NULL, loaded_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS wh_massive_eod_stock (
+  ticker text NOT NULL, day date NOT NULL, high double precision, low double precision, close double precision,
+  PRIMARY KEY (ticker, day));
+DROP VIEW IF EXISTS wh_options_daily;
+CREATE VIEW wh_options_daily AS
+WITH opt AS (SELECT member, member_type FROM wh_list_members WHERE list_name LIKE 'Options: %'),
+uni AS (
+  (SELECT upper(member) AS s FROM opt WHERE member_type = 'symbol'
+   UNION
+   SELECT upper(h.member) FROM opt JOIN wh_list_members h ON h.list_name = opt.member AND h.member_type = 'symbol'
+   WHERE opt.member_type = 'list')
+  EXCEPT SELECT upper(member) FROM opt WHERE member_type = 'exclude'),
+cut AS (SELECT coalesce(max(day), DATE '1900-01-01') AS d FROM wh_massive_options_days WHERE rows > 0),
+y AS (
+  SELECT DISTINCT ON (upper(k.params->>'ticker'), (o.ts AT TIME ZONE 'America/New_York')::date, o.expiry, o.side, o.strike)
+         upper(k.params->>'ticker') AS underlying, (o.ts AT TIME ZONE 'America/New_York')::date AS day,
+         o.expiry, o.side, o.strike, o.last, o.bid, o.ask, o.volume, o.open_interest, o.iv, o.spot,
+         o.delta, o.gamma, o.vega, o.theta
+  FROM wh_options o JOIN wh_series s ON s.series_id = o.series_id JOIN wh_hooks k ON k.hook_id = s.hook_id
+  WHERE k.connection_name = 'yahoo' AND k.key = 'options.chain'
+  ORDER BY 1, 2, 3, 4, 5, o.ts DESC)
+SELECT 'massive'::text AS source, e.underlying, e.day, e.expiry, e.side::text AS side, e.strike::float8 AS strike,
+       e.open::float8 AS open, e.high::float8 AS high, e.low::float8 AS low, e.close::float8 AS close,
+       e.volume::float8 AS volume, e.trades, NULL::float8 AS bid, NULL::float8 AS ask, NULL::float8 AS open_interest,
+       NULL::float8 AS iv, st.close::float8 AS spot, NULL::float8 AS delta, NULL::float8 AS gamma,
+       NULL::float8 AS vega, NULL::float8 AS theta
+FROM wh_massive_options_eod e CROSS JOIN cut
+LEFT JOIN wh_massive_eod_stock st ON st.ticker = e.underlying AND st.day = e.day
+WHERE e.day <= cut.d AND e.underlying IN (SELECT s FROM uni)
+UNION ALL
+SELECT 'yahoo', y.underlying, y.day, y.expiry, y.side::text, y.strike::float8, NULL, NULL, NULL, y.last::float8,
+       y.volume::float8, NULL, y.bid::float8, y.ask::float8, y.open_interest::float8, y.iv::float8, y.spot::float8,
+       y.delta::float8, y.gamma::float8, y.vega::float8, y.theta::float8
+FROM y CROSS JOIN cut
+WHERE y.day > cut.d AND y.underlying IN (SELECT s FROM uni);
+"""
+
+
+def ensure_daily_view() -> None:
+    """(Re)create wh_options_daily; needs the lists tables (lists.ensure_schema)."""
+    with pg.conn() as c:
+        c.execute("SELECT pg_advisory_xact_lock(hashtext('hub_services:options_daily'))")
+        c.execute(DAILY_VIEW)

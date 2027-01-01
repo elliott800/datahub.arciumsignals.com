@@ -536,6 +536,12 @@ class SourceManager(WarehouseDaemon):
                 synced['trackers'] = self._tracker_pass()
             except Exception as exc:
                 self.log(f'trackers: {type(exc).__name__}: {exc}')
+            if not getattr(self, '_options_view_ok', False):
+                try:
+                    options_store.ensure_daily_view()
+                    self._options_view_ok = True
+                except Exception as exc:
+                    self.log(f'wh_options_daily view: {type(exc).__name__}: {exc}')
             prefs = self.settings.get('recorders') or {}
             src = wl.get('source') or {}
             conn = src.get('connection', 'webull')
