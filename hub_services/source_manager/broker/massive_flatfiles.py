@@ -195,7 +195,11 @@ def backfill(creds: dict, symbols: set[str], log=print) -> int:
         days = [r['day'] for r in c.execute('SELECT day FROM wh_massive_options_days WHERE rows > 0 ORDER BY day')]
     total = 0
     for i, d in enumerate(days):
-        raw = s3_get(access, secret, day_key(d))
+        try:
+            raw = s3_get(access, secret, day_key(d))
+        except RuntimeError as exc:         # the plan's 2-year window rolls forward: the oldest days drop out
+            log(f'backfill {d}: {exc}')
+            continue
         if raw is None:
             log(f'backfill {d}: no file')
             continue
