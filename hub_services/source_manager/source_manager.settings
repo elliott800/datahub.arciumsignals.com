@@ -373,9 +373,10 @@
             "XLRE",
             "XLU",
             "XLV",
-            "XLY"
+            "XLY",
+            "IBB"
           ],
-          "description": "Every ETF the hub records bars for that has listed options (KWT and QAT have none)"
+          "description": "Every ETF the hub records bars for that has listed options (KWT and QAT have none), plus IBB"
         }
       }
     }

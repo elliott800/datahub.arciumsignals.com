@@ -101,10 +101,11 @@ CREATE TABLE IF NOT EXISTS wh_massive_options_days (
 
 
 def watched(c) -> set[str]:
-    """Every name the hub watches: the DIA, QQQ and liquid-options lists, the tracked ETFs, and EXTRA."""
+    """Every name the hub watches: the DIA, QQQ and liquid-options lists, the tracked ETFs, the Options tracker's own
+    symbols (e.g. IBB in 'Options: ALL ETFS'), and EXTRA."""
     names = {r['member'].upper() for r in c.execute(
-        "SELECT member FROM wh_list_members WHERE list_name IN ('DIA','QQQ','liquid-options-top-100') "
-        "AND member_type='symbol'")}
+        "SELECT member FROM wh_list_members WHERE (list_name IN ('DIA','QQQ','liquid-options-top-100') "
+        "OR list_name LIKE 'Options: %') AND member_type='symbol'")}
     names |= {r['t'].upper() for r in c.execute(
         "SELECT DISTINCT params->>'instrument' AS t FROM wh_hooks WHERE key='etfs.candles' AND enabled "
         "AND params->>'instrument' IS NOT NULL")}
@@ -180,3 +181,48 @@ def load_days(creds: dict, today: date, log=print) -> int:
         total += len(rows)
         log(f'massive flat files {d}: {len(rows)} contracts, {len({r[0] for r in rows})} underlyings')
     return total
+
+
+def backfill(creds: dict, symbols: set[str], log=print) -> int:
+    """Add names to days already loaded: re-read every loaded day's file for just these underlyings (their rows are
+    replaced), then their daily stock bars. For a name added after the 2-year load. Returns option rows written."""
+    from hub_services.common import pg
+    symbols = {s.upper() for s in symbols}
+    access, secret = creds.get('s3_access_key'), creds.get('s3_secret_key')
+    if not access or not secret:
+        raise ValueError("the massive connection's credentials need s3_access_key and s3_secret_key (Flat Files)")
+    with pg.conn() as c:
+        days = [r['day'] for r in c.execute('SELECT day FROM wh_massive_options_days WHERE rows > 0 ORDER BY day')]
+    total = 0
+    for i, d in enumerate(days):
+        raw = s3_get(access, secret, day_key(d))
+        if raw is None:
+            log(f'backfill {d}: no file')
+            continue
+        rows = list(day_rows(raw, d, symbols))
+        with pg.conn() as c:
+            c.execute('DELETE FROM wh_massive_options_eod WHERE day=%s AND underlying = ANY(%s)', (d, list(symbols)))
+            with c.cursor() as cur:
+                with cur.copy('COPY wh_massive_options_eod (underlying, expiry, side, strike, day, open, high, low, '
+                              'close, volume, trades) FROM STDIN') as cp:
+                    for r in rows:
+                        cp.write_row(r)
+        total += len(rows)
+        if i % 25 == 0 or i == len(days) - 1:
+            log(f'backfill {d} ({i + 1}/{len(days)}): {len(rows)} contracts, {total} so far')
+    if creds.get('api_key'):
+        stock_bars(creds['api_key'], symbols - set(INDEX_ROOTS), date.today(), log)
+    return total
+
+
+if __name__ == '__main__':          # python -m hub_services.source_manager.broker.massive_flatfiles backfill IBB [...]
+    import sys
+    from hub_services.common import pg, secrets
+    if len(sys.argv) < 3 or sys.argv[1] != 'backfill':
+        sys.exit('usage: massive_flatfiles backfill SYMBOL [SYMBOL ...]')
+    with pg.conn() as c:
+        ref = c.execute("SELECT credentials_ref FROM wh_connections WHERE connector_type = 'massive' "
+                        "ORDER BY enabled DESC LIMIT 1").fetchone()
+    if not ref:
+        sys.exit('no massive connection')
+    print('rows written:', backfill(secrets.credential(ref['credentials_ref'].split(':', 1)[1]), set(sys.argv[2:])))
